@@ -3,11 +3,14 @@
 const { badRequest } = require("../../utils/AppError");
 const { ERROR_CODES } = require("../../utils/errorCodes");
 const { normalizeProfilePhoto } = require("../../utils/profilePhoto");
+const { CIVIL_STATUS_OPTIONS, CIVIL_STATUS_MESSAGE } = require("../../config/residency");
 const {
+  buildAddressLine,
   buildFullName,
   isValidAddress,
   isValidFullName,
   isValidPhMobile,
+  normalizeAddress,
   normalizePhMobile,
   validateDateOfBirth,
 } = require("../../utils/validation");
@@ -21,7 +24,12 @@ const EDITABLE_FIELDS = [
   "phone",
   "address",
   "profilePhoto",
+  "civilStatus",
+  "purok",
+  "street",
 ];
+
+const ADDRESS_PART_MAX = 100;
 
 const NAME_PARTS = {
   firstName: { label: "First name", required: true },
@@ -29,7 +37,9 @@ const NAME_PARTS = {
   surname: { label: "Last name", required: true },
 };
 
-const invalid = (message) => badRequest(message, ERROR_CODES.VALIDATION_ERROR);
+/** `fieldErrors` names the input the message belongs to, so a form can show it in place. */
+const invalid = (message, field) =>
+  badRequest(message, ERROR_CODES.VALIDATION_ERROR, field ? { fieldErrors: { [field]: message } } : undefined);
 
 const GENDER_LOCKED_MESSAGE = "Gender is set when the account is registered and cannot be changed.";
 const normalizeGender = (value) => String(value ?? "").trim().toLowerCase();
@@ -55,6 +65,14 @@ const readNamePart = (body, field) => {
     throw invalid(`${label} must not exceed 50 characters.`);
   }
 
+  return value;
+};
+
+/** A purok or street sent in the body, or the stored one when only the other was sent. Both are required. */
+const readAddressPart = (body, field, label, stored) => {
+  const value = String((field in body ? body[field] : stored) ?? "").trim();
+  if (!value) throw invalid(`${label} is required.`, field);
+  if (value.length > ADDRESS_PART_MAX) throw invalid(`${label} must not exceed ${ADDRESS_PART_MAX} characters.`, field);
   return value;
 };
 
@@ -101,7 +119,7 @@ const buildProfileUpdate = (body, current) => {
   if ("phone" in body) {
     const phone = String(body.phone ?? "").trim();
     if (phone && !isValidPhMobile(phone)) {
-      throw invalid("Please provide a valid PH mobile number.");
+      throw invalid("Please provide a valid PH mobile number.", "phone");
     }
     update.phone = phone ? normalizePhMobile(phone) : "";
   }
@@ -109,9 +127,26 @@ const buildProfileUpdate = (body, current) => {
   if ("address" in body) {
     const address = String(body.address ?? "").trim();
     if (!isValidAddress(address)) {
-      throw invalid("Address must be between 5 and 255 characters.");
+      throw invalid("Address must be between 5 and 255 characters.", "address");
     }
     update.address = address;
+  }
+
+  if ("civilStatus" in body) {
+    const civilStatus = String(body.civilStatus ?? "").trim().toLowerCase();
+    if (civilStatus && !CIVIL_STATUS_OPTIONS.includes(civilStatus)) throw invalid(CIVIL_STATUS_MESSAGE, "civilStatus");
+    update.civilStatus = civilStatus;
+  }
+
+  // Purok and street rewrite the stored address parts and the one-line address
+  // built from them, exactly as registration does, so the two never disagree.
+  if ("purok" in body || "street" in body) {
+    const parts = current.addressDetails ?? {};
+    const purok = readAddressPart(body, "purok", "Purok", parts.houseNumberOrPurok);
+    const street = readAddressPart(body, "street", "Street or sitio", parts.street);
+    const addressDetails = normalizeAddress({ ...parts, houseNumberOrPurok: purok, street });
+    update.addressDetails = addressDetails;
+    update.address = buildAddressLine(addressDetails);
   }
 
   if ("profilePhoto" in body) {

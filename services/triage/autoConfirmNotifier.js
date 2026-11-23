@@ -8,6 +8,7 @@ const {
   formatAppointmentDetails,
   formatConsultationTypeLabel,
   formatSlotStartForNotification,
+  confirmedNoticeKey,
 } = require("../appointment/notifications");
 
 const warn = (message) => (error) => logger.warn(message, { errorMessage: error?.message ?? error });
@@ -28,13 +29,10 @@ const announceAutoConfirm = ({ appointment, updated, staffId, doctorLabel }) => 
   };
   const timeLabel = formatSlotStartForNotification(updated.slotStart);
 
-  // Keyed to this placement, so a repeated run cannot confirm the same slot twice,
-  // while a visit released by a mission edit and placed again is still told.
-  const placedAt = new Date(updated.assignedAt ?? updated.slotStart).getTime();
   void Notification.create({
     recipient: resident?._id ?? appointment.resident,
     appointment: updated._id,
-    dedupeKey: `appointment-confirmed:${updated._id}:${placedAt}`,
+    dedupeKey: confirmedNoticeKey(updated),
     type: "appointment_confirmed",
     title: "Appointment confirmed",
     body: confirmedBody({ labels, appointmentTypeLabel, details, doctorLabel }),

@@ -10,22 +10,47 @@ const BASE = "https://exp.host/--/api/v2/push";
 const FIFTEEN_MINUTES = 15 * 60 * 1000;
 const TTL_SECONDS = 3 * 24 * 60 * 60;
 
-async function enqueue() {
-  const rows = await Notification.find({ pushQueued: false }).sort({ createdAt: 1 }).limit(20).select("_id recipient").lean();
-  for (const row of rows) {
-    const devices = await Device.find({ user: row.recipient, active: true, expiresAt: { $gt: new Date() } }).select("_id sessionId").limit(100).lean();
-    if (devices.length) {
-      try {
-        await Delivery.bulkWrite(devices.map(device => ({ updateOne: {
-          filter: { notification: row._id, device: device._id },
-          update: { $setOnInsert: { user: row.recipient, sessionId: device.sessionId, state: "pending", nextAt: new Date(), attempts: 0 } },
-          upsert: true,
-        } })), { ordered: false });
-      } catch (error) {
-        if (error.code !== 11000) throw error;
-      }
+// A post to the whole barangay writes one inbox row per account. Queue them in
+// batches and keep sending until the cycle's budget runs out, so the last
+// recipient waits seconds rather than minutes behind the first.
+const ENQUEUE_BATCH = 200;
+const MAX_ENQUEUE_BATCHES = 10;
+const MAX_SENDS_PER_CYCLE = 300;
+const SEND_BUDGET_MS = 20_000;
+const MAX_DEVICES_PER_USER = 100;
+
+async function enqueueBatch() {
+  const rows = await Notification.find({ pushQueued: false }).sort({ createdAt: 1 }).limit(ENQUEUE_BATCH).select("_id recipient").lean();
+  if (!rows.length) return 0;
+  const devices = await Device.find({ user: { $in: [...new Set(rows.map(row => String(row.recipient)))] }, active: true, expiresAt: { $gt: new Date() } })
+    .select("_id user sessionId").lean();
+  const byUser = new Map();
+  for (const device of devices) {
+    const list = byUser.get(String(device.user)) ?? [];
+    if (list.length < MAX_DEVICES_PER_USER) list.push(device);
+    byUser.set(String(device.user), list);
+  }
+  const operations = rows.flatMap(row => (byUser.get(String(row.recipient)) ?? []).map(device => ({ updateOne: {
+    filter: { notification: row._id, device: device._id },
+    update: { $setOnInsert: { user: row.recipient, sessionId: device.sessionId, state: "pending", nextAt: new Date(), attempts: 0 } },
+    upsert: true,
+  } })));
+  if (operations.length) {
+    try {
+      await Delivery.bulkWrite(operations, { ordered: false });
+    } catch (error) {
+      // Another worker queued the same pair first; the unique index keeps one.
+      if (error.code !== 11000) throw error;
     }
-    await Notification.updateOne({ _id: row._id }, { $set: { pushQueued: true } });
+  }
+  // Marked only after its deliveries exist, so a crash in between re-queues instead of losing them.
+  await Notification.updateMany({ _id: { $in: rows.map(row => row._id) } }, { $set: { pushQueued: true } });
+  return rows.length;
+}
+
+async function enqueue() {
+  for (let batch = 0; batch < MAX_ENQUEUE_BATCHES; batch++) {
+    if (await enqueueBatch() < ENQUEUE_BATCH) return;
   }
 }
 
@@ -107,7 +132,8 @@ async function perform(job, fetchImpl) {
 
 async function runPushCycle({ fetchImpl = fetch } = {}) {
   await enqueue();
-  for (let i = 0; i < 20; i++) {
+  const started = Date.now();
+  for (let i = 0; i < MAX_SENDS_PER_CYCLE && Date.now() - started < SEND_BUDGET_MS; i++) {
     const now = new Date();
     const job = await Delivery.findOneAndUpdate({ state: { $in: ["pending", "sending", "receipt", "checking"] }, nextAt: { $lte: now } }, [
       { $set: { state: { $cond: [{ $in: ["$state", ["receipt", "checking"]] }, "checking", "sending"] },

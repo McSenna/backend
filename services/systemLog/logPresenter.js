@@ -25,7 +25,9 @@ const deviceTexts = (log) => {
   const device = log.device;
   if (!device?.source || device.source === "none") return parseUserAgent(log.userAgent);
   const model = device.modelName || device.modelRaw;
-  const hardware = joined(device.brand, model) || "Model not available";
+  // Desktop browsers never report a model, so the line names only the OS there.
+  const isDesktopWeb = device.platform === "web" && device.deviceType === "desktop";
+  const hardware = joined(device.brand, model) || (isDesktopWeb ? "" : "Model not available");
   const os = joined(device.osName, device.osVersion);
   const browser = joined(device.inAppBrowser ? `${device.inAppBrowser} in-app` : device.browserName, device.browserVersion);
   const app = device.appVersion ? `App ${device.appVersion}` : "";

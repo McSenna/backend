@@ -1,20 +1,13 @@
 "use strict";
 
 const Announcement = require("../../models/Announcement");
-const Notification = require("../../models/Notification");
-const logger = require("../../utils/logger");
-const { badRequest, notFound, serviceUnavailable } = require("../../utils/AppError");
+const { badRequest, notFound } = require("../../utils/AppError");
 const { ERROR_CODES } = require("../../utils/errorCodes");
 const { assertValidObjectId, isValidObjectId } = require("../../utils/objectId");
 const { ANNOUNCEMENT_AUDIENCES, ANNOUNCEMENT_PAGE, AUDIENCE_ROLES } = require("../../config/announcements");
 const { validateAnnouncementInput } = require("./announcementValidation");
-const {
-  countAudiences,
-  deliverAnnouncement,
-  refreshDeliveredAlerts,
-  removeAlerts,
-  rollBackCreate,
-} = require("./announcementDelivery");
+const { countAudiences, refreshDeliveredAlerts, removeAlerts } = require("./announcementDelivery");
+const { insertAnnouncement, parseAnnouncementRequestKey, publishDraft } = require("./announcementPublish");
 
 const toIso = (value) => (value ? new Date(value).toISOString() : null);
 
@@ -29,6 +22,7 @@ const toAnnouncement = (row, { includeAdminFields = false } = {}) => {
     audience: row.audience ?? "Everyone",
     expiresAt: toIso(row.expiresAt),
     createdAt: toIso(row.createdAt),
+    publishedAt: toIso(row.publishedAt),
   };
 
   if (!includeAdminFields) return item;
@@ -57,29 +51,11 @@ const adminView = async (announcement) => {
   return toAnnouncement(announcement.toObject(), { includeAdminFields: true });
 };
 
-/**
- * Saves the announcement and, unless it is a draft, writes one inbox alert per
- * account in its audience. If the alerts cannot be written the announcement is
- * removed again, so an admin never sees "posted" for something nobody was told about.
- */
+/** Saves a new announcement; a posted one notifies its audience now, not on its event date. */
 const createAnnouncement = async ({ input, adminId }) => {
   const values = validateAnnouncementInput(input);
-  const announcement = await Announcement.create({ ...values, createdBy: adminId });
-
-  if (!values.isDraft) {
-    try {
-      announcement.recipientCount = await deliverAnnouncement(announcement, adminId);
-      await announcement.save();
-    } catch (error) {
-      logger.error("Failed to deliver announcement notifications", { errorName: error?.name });
-      await rollBackCreate(announcement._id);
-      throw serviceUnavailable(
-        "The announcement could not be sent right now. Nothing was posted; please try again."
-      );
-    }
-  }
-
-  return adminView(announcement);
+  const requestKey = parseAnnouncementRequestKey(input?.requestKey);
+  return adminView(await insertAnnouncement({ values, adminId, requestKey }));
 };
 
 /**
@@ -88,33 +64,18 @@ const createAnnouncement = async ({ input, adminId }) => {
  */
 const updateAnnouncement = async ({ id, input, adminId }) => {
   const announcement = await loadForAdmin(id);
-  const wasDraft = Boolean(announcement.isDraft);
   const values = validateAnnouncementInput(input, { current: announcement.toObject() });
+
+  if (announcement.isDraft && !values.isDraft) {
+    const published = await publishDraft({ id: announcement._id, values, adminId });
+    if (published) return adminView(published);
+    // Another request posted it first; apply these edits like any edit of a posted one.
+    return updateAnnouncement({ id, input, adminId });
+  }
 
   announcement.set(values);
   await announcement.save();
-
-  if (wasDraft && !values.isDraft) {
-    try {
-      announcement.recipientCount = await deliverAnnouncement(announcement, adminId);
-      await announcement.save();
-    } catch (error) {
-      logger.error("Failed to deliver announcement notifications", { errorName: error?.name });
-      // The rollback continues either way; a failed cleanup leaves inbox rows for a draft.
-      await Notification.deleteMany({ announcement: announcement._id }).catch((cleanupError) =>
-        logger.error("Failed to remove notifications of an announcement returned to draft", {
-          errorName: cleanupError?.name,
-        }),
-      );
-      announcement.isDraft = true;
-      await announcement.save();
-      throw serviceUnavailable(
-        "The announcement could not be sent right now. It is still saved as a draft; please try again."
-      );
-    }
-  } else if (!values.isDraft) {
-    await refreshDeliveredAlerts(announcement);
-  }
+  if (!values.isDraft) await refreshDeliveredAlerts(announcement);
 
   return adminView(announcement);
 };

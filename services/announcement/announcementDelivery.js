@@ -1,6 +1,5 @@
 "use strict";
 
-const Announcement = require("../../models/Announcement");
 const Notification = require("../../models/Notification");
 const User = require("../../models/User");
 const { SIGN_IN_READY_STATUSES } = require("../../models/user/userStatus");
@@ -33,9 +32,6 @@ const recipientFilter = (audience, excludeUserId) => ({
   ],
 });
 
-const loadRecipients = (audience, excludeUserId) =>
-  User.find(recipientFilter(audience, excludeUserId)).select("_id").lean();
-
 /** How many accounts each audience would notify if this admin posted now. */
 const countAudiences = async (authorId) => {
   const [patients, staff, everyone] = await Promise.all(
@@ -46,9 +42,20 @@ const countAudiences = async (authorId) => {
   return { patients, staff, everyone };
 };
 
-/** Writes one inbox alert per recipient and returns how many were sent. */
-const deliverAnnouncement = async (announcement, authorId) => {
-  const recipients = await loadRecipients(announcement.audience, authorId);
+// One alert per announcement and account, so no retry or repeated publish can send it twice.
+const alertKey = (announcementId, recipientId) => `announcement:${announcementId}:${recipientId}`;
+
+/**
+ * Writes one inbox alert per recipient inside the publishing transaction and
+ * returns how many were written. Each row is also the push outbox entry, so
+ * the push worker picks it up within seconds of the commit, and a rolled-back
+ * publish leaves nothing for it to send.
+ */
+const deliverAnnouncement = async (announcement, authorId, session) => {
+  const recipients = await User.find(recipientFilter(announcement.audience, authorId))
+    .select("_id")
+    .session(session)
+    .lean();
   const body = alertBody(announcement);
 
   if (recipients.length > 0) {
@@ -56,12 +63,13 @@ const deliverAnnouncement = async (announcement, authorId) => {
       recipients.map((user) => ({
         recipient: user._id,
         announcement: announcement._id,
+        dedupeKey: alertKey(announcement._id, user._id),
         type: "announcement",
         title: announcement.title,
         body,
         tone: "info",
       })),
-      { ordered: false }
+      { session }
     );
   }
 
@@ -92,16 +100,4 @@ const removeAlerts = async (announcementId) => {
   }
 };
 
-const rollBackCreate = async (announcementId) => {
-  try {
-    await Notification.deleteMany({ announcement: announcementId });
-    await Announcement.deleteOne({ _id: announcementId });
-  } catch (error) {
-    logger.error("Failed to roll back a partially delivered announcement", {
-      announcementId: String(announcementId),
-      errorName: error?.name,
-    });
-  }
-};
-
-module.exports = { countAudiences, deliverAnnouncement, refreshDeliveredAlerts, removeAlerts, rollBackCreate };
+module.exports = { alertKey, countAudiences, deliverAnnouncement, refreshDeliveredAlerts, removeAlerts };

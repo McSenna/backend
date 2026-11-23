@@ -60,7 +60,7 @@ const startHarness = async () => {
     await replSet.stop();
   };
 
-  return { request, stop };
+  return { request, stop, baseUrl };
 };
 
 let userCount = 0;

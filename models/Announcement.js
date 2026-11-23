@@ -36,8 +36,17 @@ const AnnouncementSchema = new mongoose.Schema(
     // A draft is visible to admins only and has notified nobody.
     isDraft: { type: Boolean, default: false },
     recipientCount: { type: Number, default: 0, min: 0 },
+    // When its alerts went out. eventAt is the date of what it describes, never the send time.
+    publishedAt: { type: Date, default: null },
+    // The composer's key for one create, so a retried request returns the first post.
+    requestKey: { type: String, default: undefined },
   },
   { timestamps: true }
+);
+
+AnnouncementSchema.index(
+  { createdBy: 1, requestKey: 1 },
+  { unique: true, partialFilterExpression: { requestKey: { $type: "string" } } }
 );
 
 module.exports = mongoose.model("Announcement", AnnouncementSchema);

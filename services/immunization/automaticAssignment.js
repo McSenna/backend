@@ -12,6 +12,7 @@ const { getCategory } = require("../../config/consultationCategories");
 const { clinicalVisits, positionsOn } = require("./appointmentPlan");
 const { todayManila, ageOn } = require("./calendar");
 const { ageToTier } = require("../../utils/priorityQueue");
+const { recordImmunizationConfirmation } = require("./confirmationNotice");
 const assignVisit = (babyId, targetOn, day, now) =>
   withBookingDayLock(`immunization:${day}`, async (session) => {
     const baby = await Baby.findOneAndUpdate(
@@ -117,6 +118,7 @@ const assignVisit = (babyId, targetOn, day, now) =>
         },
       ],
     };
+    let placed = existing;
     if (reopen) {
       const history = existing.statusHistory;
       existing.set({
@@ -126,7 +128,9 @@ const assignVisit = (babyId, targetOn, day, now) =>
         statusHistory: [...history, ...values.statusHistory],
       });
       await existing.save({ session });
-    } else await Appointment.create([values], { session });
+    } else [placed] = await Appointment.create([values], { session });
+    // The parent hears now, when the visit is assigned, not from the reminders near its date.
+    await recordImmunizationConfirmation({ appointment: placed, recipientId: user._id, session });
     return "created";
   });
 module.exports = { assignVisit };

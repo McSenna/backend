@@ -3,7 +3,7 @@ const logger = require("../../../utils/logger");
 const { sendMail, hasCredentials, maskEmail } = require("../mailService");
 
 const CONTACT_LINE = "Questions? Email help@maslogcare.ph or visit your nearest Maslog Barangay Health Center.";
-const BEFORE_YOU_COME = "Before you come: arrive 10 minutes early and bring your health booklet and a valid ID.";
+const { BEFORE_YOU_COME } = require("../../../config/visitInstructions");
 const CANT_MAKE_IT = "Can't make it? Email help@maslogcare.ph.";
 
 const describeVisit = (details, noun) => {

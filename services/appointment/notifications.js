@@ -46,15 +46,29 @@ function truncateNotificationBody(text, maxLength = MAX_BODY_LENGTH) {
   return `${value.slice(0, Math.max(0, maxLength - 3))}...`;
 }
 
+/**
+ * One confirmation per placement: a retry, a repeated job run or a second
+ * writer of the same placement collapses onto it, while a visit placed again
+ * later (a new assignedAt) is a new event and is told again.
+ */
+function confirmedNoticeKey(appointment) {
+  const placedAt = new Date(appointment.assignedAt ?? appointment.slotStart).getTime();
+  return `appointment-confirmed:${appointment._id}:${placedAt}`;
+}
+
+const DUPLICATE_KEY = 11000;
+
 async function createNotifications(docs, context) {
-  try {
-    await Promise.all(docs.map((doc) => Notification.create(doc)));
-  } catch (error) {
-    logger.warn("Notification delivery failed", {
-      route: context,
-      errorName: error?.name,
-      errorMessage: error?.message,
-    });
+  const results = await Promise.allSettled(docs.map((doc) => Notification.create(doc)));
+  for (const { status, reason } of results) {
+    // A duplicate key means this notice was already written, which is the goal.
+    if (status === "rejected" && reason?.code !== DUPLICATE_KEY) {
+      logger.warn("Notification delivery failed", {
+        route: context,
+        errorName: reason?.name,
+        errorMessage: reason?.message,
+      });
+    }
   }
 }
 
@@ -63,5 +77,6 @@ module.exports = {
   formatConsultationTypeLabel,
   formatSlotStartForNotification,
   truncateNotificationBody,
+  confirmedNoticeKey,
   createNotifications,
 };

@@ -4,7 +4,7 @@ require("dotenv").config({ path: require("path").join(__dirname, "..", "..", ".e
 const http = require("http");
 const mongoose = require("mongoose");
 const jwt = require("jsonwebtoken");
-const { MongoMemoryServer } = require("mongodb-memory-server");
+const { MongoMemoryReplSet } = require("mongodb-memory-server");
 const { createApp } = require("../../app");
 const User = require("../../models/User");
 const Announcement = require("../../models/Announcement");
@@ -56,7 +56,8 @@ async function request(path, options = {}) {
 
 async function setup() {
   process.env.JWT_SECRET = process.env.JWT_SECRET || "test-jwt-secret-key-1234567890";
-  mongod = await MongoMemoryServer.create();
+  // Publishing writes the post and its alerts in one transaction, which needs a replica set (Atlas is one).
+  mongod = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
   await mongoose.connect(mongod.getUri());
 
   server = http.createServer(createApp());

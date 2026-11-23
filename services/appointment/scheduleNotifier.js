@@ -72,6 +72,7 @@ const notifyScheduleChange = async ({
       {
         recipient: resident?._id ?? fallbackResidentId,
         appointment: populated._id,
+        ...(notification.dedupeKey ? { dedupeKey: notification.dedupeKey(populated) } : {}),
         type: notification.type,
         title: notification.title,
         body: truncateNotificationBody(

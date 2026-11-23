@@ -11,6 +11,7 @@ const { parseBookableDay } = require("./weeklyRequest");
 const { dayLockKey, fullDayConflict } = require("./weeklyBooking");
 const { loadBookedOnDay, openStarts } = require("./weeklySlots");
 const { serviceDayWord } = require("../appointment/serviceDayRules");
+const { recordImmunizationConfirmation } = require("./confirmationNotice");
 
 const STALE_MESSAGE = "This appointment has already been updated. Please refresh and try again.";
 
@@ -54,6 +55,9 @@ const placeOnDay = ({ appointmentId, categoryKey, dayStart, staffId, now }) =>
     });
     pushStatusHistory(current, "confirmed", staffId, "Placed on the weekly schedule");
     await current.save({ session });
+    if (categoryKey === "immunization") {
+      await recordImmunizationConfirmation({ appointment: current, recipientId: current.resident, session });
+    }
     return current;
   });
 

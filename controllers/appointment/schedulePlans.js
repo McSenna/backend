@@ -5,6 +5,8 @@ const {
   sendAppointmentRescheduledEmail,
 } = require("../../services/mailer");
 
+const { confirmedNoticeKey } = require("../../services/appointment/notifications");
+
 const doctorOrTeam = (doctorLabel) => doctorLabel || "Medical mission team";
 
 const patientPossessive = (residentName) =>
@@ -16,6 +18,8 @@ const assignPlan = ({ missionScheduleId, categoryKey }) => ({
     type: "appointment_confirmed",
     title: "Appointment confirmed",
     tone: "success",
+    // Same key as the notice an immunization placement writes in its transaction, so the resident gets one.
+    dedupeKey: confirmedNoticeKey,
     residentBody: ({ appointmentTypeLabel, details, doctorLabel }) =>
       `Your ${appointmentTypeLabel} appointment is confirmed. Date: ${details.date}. Time: ${details.time}. Doctor: ${doctorOrTeam(doctorLabel)}.`,
     actorBody: ({ appointmentTypeLabel, residentName }) =>
