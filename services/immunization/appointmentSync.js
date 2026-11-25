@@ -28,9 +28,9 @@ const doseLabel = (schedule, key) => {
 };
 const sameKeys = (a, b) => a.join() === b.join();
 
-// On a visit's own day, a dose that fell due earlier belongs to that visit, not
-// to "the next immunization day after today", so saving the doses one by one
-// ends where saving them together would.
+// On a visit's own day, a dose that fell due earlier belongs to that visit, even when
+// the visit sits on a day that is not a configured immunization day, so saving the
+// doses one by one ends where saving them together would.
 const anchorToVisitDay = (plan, row, today) => {
   if (!plan || !row || dayOf(row) !== today) return plan;
   const pending = plan.pending.map((dose) => (dose.dueOn <= today ? { ...dose, visitOn: today } : dose));

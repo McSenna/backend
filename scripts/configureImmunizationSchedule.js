@@ -37,9 +37,15 @@ const validateDefinition = (definition) => {
     // Clinical definitions are immutable by version. Activation/configuration of
     // the pending seed is allowed only while its doses/offsets are unchanged.
     if (existing) {
-      const stripIds = value => JSON.parse(JSON.stringify(value, (key,item) => key === '_id' ? undefined : item));
+      // Compared with keys sorted: the seed backfill appends shortName/minIntervalDays to the
+      // stored vaccines, so the same content can sit in a different key order (2026-11-26).
+      const canonical = value => JSON.stringify(value, (key,item) => {
+        if (key === '_id') return undefined;
+        if (!item || typeof item !== 'object' || Array.isArray(item)) return item;
+        return Object.fromEntries(Object.keys(item).sort().map(name => [name,item[name]]));
+      });
       for (const key of ['vaccines','slots','source','effectiveOn']) {
-        if (JSON.stringify(stripIds(existing[key])) !== JSON.stringify(stripIds(definition[key]))) throw new Error('Definition changed: create a new schedule version');
+        if (canonical(existing[key]) !== canonical(definition[key])) throw new Error('Definition changed: create a new schedule version');
       }
       await Schedule.updateOne({_id:existing._id},{$set:{activationStatus:'active',verifiedBy:definition.verifiedBy,verifiedOn:definition.verifiedOn,verificationNote:definition.verificationNote || '',dueWindowDays:definition.dueWindowDays,reminderDays:definition.reminderDays}});
     } else await Schedule.create({...definition,activationStatus:'active'});

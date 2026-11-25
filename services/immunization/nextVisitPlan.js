@@ -48,13 +48,15 @@ const pendingDoses = (dateOfBirth, schedule, records) => {
 
 /**
  * The next visit: the earliest visit day among pending doses, holding every dose that
- * lands on it. A due date already past moves to the first immunization day after today.
+ * lands on it. A due date already past moves to today when today is an immunization day,
+ * otherwise to the next one, never a week out (kape, 2026-11-26). Positions already past
+ * or full roll on to the next immunization day when the visit is placed.
  * Returns null when every dose has been given.
  */
 const planNextVisit = ({ dateOfBirth, schedule, records, today, immunizationDays = configuredImmunizationDays() }) => {
   const pending = pendingDoses(dateOfBirth, schedule, records).map((dose) => ({
     ...dose,
-    visitOn: nextImmunizationDay(dose.dueOn < today ? addDays(today, 1) : dose.dueOn, immunizationDays),
+    visitOn: nextImmunizationDay(latest(dose.dueOn, today), immunizationDays),
   }));
   if (!pending.length) return null;
   const date = pending.map((dose) => dose.visitOn).sort()[0];

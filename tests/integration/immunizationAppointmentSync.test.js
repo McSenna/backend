@@ -105,22 +105,28 @@ const ALL_KEYS = ["bcg-1", "hepb-1", "penta-1", "opv-1", "pcv-1", "penta-2", "op
     // Deleting (voiding) a record updates the visit; restoring it puts it back.
     await Dose.updateOne({ babyId: a._id, doseKey: "penta-1" }, { $set: { state: "void" }, $unset: { administeredOn: "" } });
     await sync(a, "2026-10-21");
-    assert.deepEqual(await live(a), [{ day: "2026-10-22", status: "confirmed", keys: ["penta-1"] }], "a passed due date goes to the next immunization day after today");
+    assert.deepEqual(await live(a), [{ day: "2026-10-21", status: "confirmed", keys: ["penta-1"] }], "a passed due date goes to today when today is an immunization day with open positions");
     await give(a, "penta-1", "2026-10-20");
     await sync(a, "2026-10-21");
     assert.deepEqual(await live(a), [{ day: "2026-11-17", status: "confirmed", keys: ["penta-2", "opv-2", "pcv-2"] }]);
 
-    // Case 4: given 10-13, entered Fri 11-20.
+    // Case 4: given 10-13, entered Fri 11-20 before the session: overdue, so that same day.
     const late = await baby("2026-09-01");
     for (const [key, on] of [["bcg-1", "2026-09-01"], ["hepb-1", "2026-09-01"], ["penta-1", "2026-10-13"], ["opv-1", "2026-10-13"], ["pcv-1", "2026-10-13"]]) await give(late, key, on);
     await sync(late, "2026-11-20");
-    assert.deepEqual(await live(late), [{ day: "2026-11-23", status: "confirmed", keys: ["penta-2", "opv-2", "pcv-2"] }]);
+    assert.deepEqual(await live(late), [{ day: "2026-11-20", status: "confirmed", keys: ["penta-2", "opv-2", "pcv-2"] }]);
     // On that catch-up day, recording the doses one by one still completes one visit.
     for (const key of ["penta-2", "opv-2", "pcv-2"]) {
-      await give(late, key, "2026-11-23");
-      await sync(late, "2026-11-23");
+      await give(late, key, "2026-11-20");
+      await sync(late, "2026-11-20", { now: at("2026-11-20", "08:05") });
     }
-    assert.deepEqual((await rows(late)).filter((row) => row.status === "completed"), [{ day: "2026-11-23", status: "completed", keys: ["penta-2", "opv-2", "pcv-2"] }]);
+    assert.deepEqual((await rows(late)).filter((row) => row.status === "completed"), [{ day: "2026-11-20", status: "completed", keys: ["penta-2", "opv-2", "pcv-2"] }]);
+
+    // Entered after the session's last position: that day is over, so the next immunization day.
+    const evening = await baby("2026-09-01");
+    for (const [key, on] of [["bcg-1", "2026-09-01"], ["hepb-1", "2026-09-01"], ["penta-1", "2026-10-13"], ["opv-1", "2026-10-13"], ["pcv-1", "2026-10-13"]]) await give(evening, key, on);
+    await sync(evening, "2026-11-20", { now: at("2026-11-20", "13:00") });
+    assert.deepEqual(await live(evening), [{ day: "2026-11-23", status: "confirmed", keys: ["penta-2", "opv-2", "pcv-2"] }]);
 
     // Case 3: a late starter.
     const starter = await baby("2026-05-01");
@@ -145,7 +151,7 @@ const ALL_KEYS = ["bcg-1", "hepb-1", "penta-1", "opv-1", "pcv-1", "penta-2", "op
     await sync(late, "2026-11-24");
     assert.equal(String((await Appointment.findById(manual._id).lean()).updatedAt), String(manual.updatedAt), "manual visit untouched");
     assert.equal(String((await Appointment.findById(missed._id).lean()).updatedAt), String(missed.updatedAt), "past visit untouched");
-    assert.deepEqual((await live(noShow)).map((row) => row.day), ["2026-10-13", "2026-10-16"], "the past visit stays, one upcoming visit is booked");
+    assert.deepEqual((await live(noShow)).map((row) => row.day), ["2026-10-13", "2026-10-15"], "the past visit stays, one upcoming visit is booked, that same day before the session");
 
     // No verified account: the upcoming visit is withdrawn and nothing new is booked.
     await User.updateOne({ _id: noShow.owner._id }, { $set: { verificationMethod: "email" } });

@@ -10,6 +10,7 @@ const Schedule = require("../../models/VaccineSchedule");
 const Appointment = require("../../models/Appointment");
 const { addDays, todayManila } = require("../../services/immunization/calendar");
 const { nextImmunizationDay, configuredImmunizationDays } = require("../../services/immunization/nextVisitPlan");
+const { positionsOn } = require("../../services/immunization/appointmentPlan");
 
 const post = (path, user, body) => h.request(`/immunization${path}`, { method: "POST", headers: h.as(user), body });
 const labels = (outcome) => outcome.appointment.doses.map((dose) => `${dose.shortName} ${dose.doseNumber}`);
@@ -23,10 +24,12 @@ const labels = (outcome) => outcome.appointment.doses.map((dose) => `${dose.shor
     const mother = await h.createStaff("resident");
     await User.updateOne({ _id: mother._id }, { $set: { masterResidentId: "TEST-F", verificationMethod: "admin_review" } });
 
-    // About seven weeks old: the 6-week doses are past due, so the visit is the next immunization day after today.
+    // About seven weeks old: the 6-week doses are past due, so the visit is today if today is an
+    // immunization day with a position still ahead, otherwise the next immunization day.
     const today = todayManila();
     const born = addDays(today, -50);
-    const expectedDay = nextImmunizationDay(addDays(today, 1), configuredImmunizationDays());
+    const todayOpen = positionsOn(today).some((position) => position > new Date(Date.now() + 60000));
+    const expectedDay = nextImmunizationDay(todayOpen ? today : addDays(today, 1), configuredImmunizationDays());
     const baby = (await post("/babies", midwife, { motherMasterResidentId: "TEST-F", dateOfBirth: born, requestKey: "saves-1", name: "Fictional baby" })).body.baby;
     const ctx = { motherMasterResidentId: "TEST-F", babyId: baby._id };
 

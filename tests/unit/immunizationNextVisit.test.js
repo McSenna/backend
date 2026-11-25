@@ -35,9 +35,9 @@ visit = plan("2026-05-01", lateStarter, "2026-11-25");
 assert.equal(visit.date, "2026-12-23");
 assert.deepEqual(keysOf(visit), ["penta-2", "opv-2", "pcv-2"]);
 
-// Case 4: given 10-13 but entered Fri 11-20: the 11-10 due date passed, so the next immunization day.
+// Case 4: given 10-13 but entered Fri 11-20: the 11-10 due date passed, and Friday is an immunization day here, so that day.
 visit = plan("2026-09-01", sixWeeks, "2026-11-20");
-assert.equal(visit.date, "2026-11-23");
+assert.equal(visit.date, "2026-11-20");
 assert.deepEqual(keysOf(visit), ["penta-2", "opv-2", "pcv-2"]);
 
 // Case 5: MMR 1 and IPV 2 at 9 months: MMR 2 at 12 months.
@@ -56,7 +56,7 @@ assert.ok(!visit.pending.some((dose) => dose.key === "penta-3"), "only the next 
 // The given date counts, not the day it was entered: same plan on any later entry day before the due date.
 assert.equal(plan("2026-09-01", sixWeeks, "2026-10-30").date, "2026-11-10");
 
-// A due date on a non-immunization day moves to the next one; a past one goes after today.
+// A due date on a non-immunization day moves to the next one; a past one goes to today or the next one after it.
 assert.equal(nextImmunizationDay("2026-11-21", MON_FRI), "2026-11-23");
 assert.equal(nextImmunizationDay("2026-11-23", MON_FRI), "2026-11-23");
 assert.equal(nextImmunizationDay("2026-11-27", [4]), "2026-12-03");
@@ -76,20 +76,23 @@ assert.deepEqual(keysOf(visit), ["opv-2", "pcv-2"], "the deferred dose waits for
 assert.ok(INITIAL_SCHEDULE.vaccines.filter((vaccine) => vaccine.doses.length > 1).every((vaccine) => vaccine.minIntervalDays === 28));
 
 // The reported case (2026-11-25): born Sep 30, birth doses Oct 1, 6-week doses due Nov 11
-// and never booked. Checked on Wednesday night, she goes to Thursday, the next day.
+// and never booked. Checked on Wednesday night, she goes to Thursday, the next day; checked on
+// that Thursday, she goes to that Thursday, not a week later (kape, 2026-11-26).
 const birthDosesLate = [given("bcg-1", "2026-10-01"), given("hepb-1", "2026-10-01")];
+assert.equal(plan("2026-09-30", birthDosesLate, "2026-11-26", [4]).date, "2026-11-26", "an overdue check on a Thursday keeps that Thursday");
 visit = plan("2026-09-30", birthDosesLate, "2026-11-25", [4]);
 assert.equal(visit.date, "2026-11-26");
 assert.deepEqual(keysOf(visit), ["penta-1", "opv-1", "pcv-1"]);
 assert.ok(visit.doses.every((dose) => dose.dueOn === "2026-11-11"), "due at 42 days, from the birth date");
 
 // The age boundary, day by day: before it the visit waits for the due day, on it the due
-// day is the visit (when it is an immunization day), after it the next day after today.
+// day is the visit (when it is an immunization day), after it today or the next immunization day.
 const birthOnly = [given("bcg-1", "2026-09-01"), given("hepb-1", "2026-09-01")];
 assert.equal(plan("2026-09-01", birthOnly, "2026-10-12").date, "2026-10-13", "the day before: booked for the due day");
 assert.equal(plan("2026-09-01", birthOnly, "2026-10-13").date, "2026-10-13", "on the due day: that day");
-assert.equal(plan("2026-09-01", birthOnly, "2026-10-14").date, "2026-10-15", "a day late: the next day after today");
-assert.equal(plan("2026-09-01", birthOnly, "2026-11-12", [4]).date, "2026-11-19", "a late Thursday check goes to the next Thursday");
+assert.equal(plan("2026-09-01", birthOnly, "2026-10-14").date, "2026-10-14", "a day late on an immunization day: that day");
+assert.equal(plan("2026-09-01", birthOnly, "2026-11-12", [4]).date, "2026-11-12", "a late check on a Thursday: that Thursday");
+assert.equal(plan("2026-09-01", birthOnly, "2026-11-13", [4]).date, "2026-11-19", "a late check on a Friday: the next Thursday");
 
 // A leap-day birth: calendar months clamp to Feb 28 in a common year, and stay on the 29th in a leap year.
 const leapNine = plan("2028-02-29", [...ALL_BEFORE_MMR.map((row) => ({ ...row }))], "2028-03-01");
