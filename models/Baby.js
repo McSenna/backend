@@ -13,6 +13,14 @@ const schema = new mongoose.Schema({
   revision:{type:Number,default:0},
   completedVisits:{type:[new mongoose.Schema({appointmentId:{type:mongoose.Schema.Types.ObjectId,ref:'Appointment'},recordId:{type:mongoose.Schema.Types.ObjectId,ref:'MedicalRecord'}},{_id:false})],default:[]},
   nameHistory:{type:[new mongoose.Schema({name:String,actor:{type:mongoose.Schema.Types.ObjectId,ref:'User'},at:Date},{_id:false})],default:[]},
+  // What the last automatic booking run decided and when, so a missing visit can be explained
+  // to staff and diagnosed later (2026-11-25). visitOn is the day the next doses belong to.
+  autoBooking:{type:new mongoose.Schema({
+    state:{type:String,enum:['scheduled','complete','unverified','no_account','parent_cancelled','full','failed']},
+    visitOn:{type:String,default:null},
+    checkedAt:Date,
+    errorName:{type:String,default:null},
+  },{_id:false}),default:null},
 }, {timestamps:true});
 schema.index({createdBy:1,requestKey:1},{unique:true});
 // Finds the one baby a completed visit record belongs to.

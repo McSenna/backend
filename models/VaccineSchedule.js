@@ -1,7 +1,8 @@
 'use strict';
 const mongoose = require('mongoose');
 const dose = new mongoose.Schema({key:{type:String,required:true},label:{type:String,required:true},slot:{type:String,required:true}},{_id:false});
-const vaccine = new mongoose.Schema({key:String,name:String,disease:String,route:String,doses:[dose]},{_id:false});
+// minIntervalDays: the least time after the previous dose of the same vaccine (none for single-dose vaccines).
+const vaccine = new mongoose.Schema({key:String,name:String,shortName:String,disease:String,route:String,minIntervalDays:{type:Number,min:0},doses:[dose]},{_id:false});
 const slot = new mongoose.Schema({key:String,label:String,days:Number,months:Number},{_id:false});
 const schema = new mongoose.Schema({
   version:{type:String,required:true,unique:true,immutable:true},

@@ -33,4 +33,15 @@ const planReminderVisits = (doses,today,reminderDays = [7,1,0],dueWindowDays = 0
   }
   return [...groups.values()].map(visit=>({...visit,doseKeys:visit.doseKeys.sort()})).sort((a,b)=>a.scheduledOn.localeCompare(b.scheduledOn));
 };
-module.exports = {planReminderVisits};
+const DAY_MS = 86400000;
+// A lead-time reminder that lands beside a fresh booking notice repeats it, so a
+// visit assigned within the last day keeps only that notice.
+const withoutFreshConfirmation = (visits,doses,appointments,now) => {
+  const assignedAt = new Map(appointments.map(row => [String(row._id),row.assignedAt]));
+  const fresh = (dose) => {
+    const at = assignedAt.get(String(dose.appointmentId));
+    return Boolean(at) && now.getTime() - new Date(at).getTime() < DAY_MS;
+  };
+  return visits.filter(visit => visit.stage === 'overdue' || !doses.some(dose => visit.doseKeys.includes(dose.key) && fresh(dose)));
+};
+module.exports = {planReminderVisits,withoutFreshConfirmation};

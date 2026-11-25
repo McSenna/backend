@@ -18,8 +18,12 @@ const PIPELINE = [
       operationType: 1,
       documentKey: 1,
       wallTime: 1,
+      // A removed field ($unset, such as an account unlink) is a change too.
       updatedKeys: {
-        $map: { input: { $objectToArray: "$updateDescription.updatedFields" }, in: "$$this.k" },
+        $concatArrays: [
+          { $map: { input: { $objectToArray: { $ifNull: ["$updateDescription.updatedFields", {}] } }, in: "$$this.k" } },
+          { $ifNull: ["$updateDescription.removedFields", []] },
+        ],
       },
     },
   },

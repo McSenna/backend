@@ -1,0 +1,97 @@
+"use strict";
+// Slot writes for automatic immunization visits, inside the caller's transaction.
+const mongoose = require("mongoose");
+const Appointment = require("../../models/Appointment");
+const { getCategory } = require("../../config/consultationCategories");
+const { hasConflict } = require("../../utils/slotAvailability");
+const { ageToTier } = require("../../utils/priorityQueue");
+const { lockBookingDay } = require("../appointment/dayLock");
+const { addDays, ageOn, todayManila } = require("./calendar");
+const { positionsOn } = require("./appointmentPlan");
+const { loadBookedOnDay } = require("./weeklySlots");
+const { nextImmunizationDay } = require("./nextVisitPlan");
+const { recordImmunizationConfirmation } = require("./confirmationNotice");
+
+const AUTO_SOURCE = "auto_immunization";
+
+const dayOf = (row) => todayManila(row.slotStart);
+
+/** The first free position from `day` on. A full day moves to the next immunization day, within the booking horizon. */
+const findPosition = async ({ day, immunizationDays, now, excludeId = null, session }) => {
+  const { bookingHorizonWeeks, durationMinutes } = getCategory("immunization");
+  const last = addDays(day, bookingHorizonWeeks * 7);
+  const duration = durationMinutes * 60000;
+  for (let candidate = day; candidate <= last; candidate = nextImmunizationDay(addDays(candidate, 1), immunizationDays)) {
+    await lockBookingDay(`immunization:${candidate}`, session);
+    const booked = await loadBookedOnDay("immunization", new Date(`${candidate}T00:00:00+08:00`), session);
+    const start = positionsOn(candidate).find(
+      (position) => position > now && !hasConflict(booked, position, new Date(position.getTime() + duration), excludeId),
+    );
+    if (start) return { start, end: new Date(start.getTime() + duration) };
+  }
+  return null;
+};
+
+const slotFields = ({ start, end }, dueOn) => ({
+  slotStart: start,
+  slotEnd: end,
+  immunizationSlotKey: start.toISOString(),
+  immunizationTargetOn: dueOn,
+});
+
+const historyEntry = (status, now, actorId, note) => ({ status, timestamp: now, changedBy: actorId, note });
+
+/** A new automatic visit for the verified mother's account, with its booking notice. */
+const createAutoVisit = async ({ baby, account, plan, doseKeys, place, now, actorId, session }) => {
+  const _id = new mongoose.Types.ObjectId();
+  const ageYears = Math.floor(ageOn(baby.dateOfBirth, todayManila(now)).months / 12);
+  const { durationMinutes } = getCategory("immunization");
+  const [row] = await Appointment.create(
+    [{
+      _id,
+      resident: account._id,
+      consultationType: "immunization",
+      source: AUTO_SOURCE,
+      childName: baby.name,
+      childDateOfBirth: new Date(`${baby.dateOfBirth}T00:00:00+08:00`),
+      immunizationBabyId: baby._id,
+      immunizationVisitKey: `auto:${baby._id}:${_id}`,
+      immunizationDoseKeys: doseKeys,
+      status: "confirmed",
+      ageTier: ageToTier(ageYears),
+      prioritySortKey: ageToTier(ageYears),
+      ageAtSubmission: ageYears,
+      ...slotFields(place, plan.date),
+      assignedCategoryKey: "immunization",
+      assignedDurationMinutes: durationMinutes,
+      assignedAt: now,
+      assignedBy: actorId,
+      approvedAt: now,
+      statusHistory: [historyEntry("confirmed", now, actorId, "Booked from the baby vaccine schedule")],
+    }],
+    { session },
+  );
+  await recordImmunizationConfirmation({ appointment: row, recipientId: account._id, session });
+  return row;
+};
+
+/** Moves a visit to its new due day. The parent hears about the new date. */
+const moveAutoVisit = async ({ row, plan, doseKeys, place, now, actorId, session }) => {
+  const moved = place.start.getTime() !== new Date(row.slotStart).getTime();
+  row.set({ ...slotFields(place, plan.date), immunizationDoseKeys: doseKeys });
+  if (moved) {
+    row.assignedAt = now;
+    row.statusHistory.push(historyEntry(row.status, now, actorId, "Moved to the baby's next due date"));
+  }
+  if (row.isModified()) await row.save({ session });
+  if (moved) await recordImmunizationConfirmation({ appointment: row, recipientId: row.resident, session });
+  return row;
+};
+
+const cancelAutoVisit = async ({ row, reason, now, actorId, session }) => {
+  row.set({ status: "cancelled", immunizationCancellationOrigin: "system", cancelReason: reason, slotStart: null, slotEnd: null, immunizationSlotKey: null });
+  row.statusHistory.push(historyEntry("cancelled", now, actorId, reason));
+  await row.save({ session });
+};
+
+module.exports = { AUTO_SOURCE, dayOf, findPosition, createAutoVisit, moveAutoVisit, cancelAutoVisit };

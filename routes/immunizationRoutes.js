@@ -25,16 +25,13 @@ post('/drafts',write,async (req,res) => {
   res.json({success:true});
 });
 post('/administrations',write,async (req,res) => {
-  await clinical.saveAdministration(req.user,req.body);
-  res.status(201).json({success:true});
+  res.status(201).json({success:true,nextAppointment:await clinical.saveAdministration(req.user,req.body)});
 });
 post('/corrections',write,async (req,res) => {
-  await clinical.correctAdministration(req.user,req.body);
-  res.json({success:true});
+  res.json({success:true,nextAppointment:await clinical.correctAdministration(req.user,req.body)});
 });
 post('/follow-up',write,async (req,res) => {
-  await clinical.saveFollowUp(req.user,req.body);
-  res.json({success:true});
+  res.json({success:true,nextAppointment:await clinical.saveFollowUp(req.user,req.body)});
 });
 post('/visits/doses',read,async (req,res) => res.json(await require('../services/immunization/visitLedger').getVisitLedger(req.user,req.body)));
 post('/visits/complete',write,async (req,res) => {

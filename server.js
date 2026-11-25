@@ -18,6 +18,7 @@ const { startRealtime, stopRealtime } = require("./realtime");
 
 const { startImmunizationReminderScheduler } = require("./services/immunization/reminderWorker");
 let stopImmunizationReminders = () => {};
+let stopImmunizationInstantSync = () => {};
 let stopPushWorker = () => {};
 let stopDeviceRetention = () => {};
 
@@ -41,6 +42,7 @@ function attachShutdownHandlers(server) {
     logger.info(`Received ${signal}; shutting down`);
     // Open sockets would keep server.close() waiting until the timeout below.
     stopImmunizationReminders();
+    void stopImmunizationInstantSync();
     stopPushWorker();
     stopDeviceRetention();
     void stopRealtime();
@@ -80,6 +82,8 @@ async function startServer() {
   const server = http.createServer(createApp());
   startRealtime(server);
   stopImmunizationReminders = startImmunizationReminderScheduler();
+  // Appointments follow account links, registrations and schedule verification at once, not on the timer.
+  stopImmunizationInstantSync = require("./services/immunization/instantSync").startImmunizationInstantSync();
   stopPushWorker = require("./services/notification/pushWorker").startPushWorker();
   stopDeviceRetention = require("./services/device/deviceRetention").startDeviceRetentionScheduler();
   server.listen(PORT, "0.0.0.0", () => {

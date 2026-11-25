@@ -1,7 +1,8 @@
 'use strict';
 const mongoose = require('mongoose');
 const Appointment = require('../../models/Appointment');
-const {pushStatusHistory,COMPLETABLE_STATUSES} = require('../../models/Appointment');
+const {COMPLETABLE_STATUSES} = require('../../models/Appointment');
+const {recordCompletedVisit} = require('./visitRecord');
 const Baby = require('../../models/Baby');
 const Dose = require('../../models/ImmunizationDose');
 const MedicalRecord = require('../../models/MedicalRecord');
@@ -40,17 +41,10 @@ const completeImmunizationVisit = async (user,body) => {
       const doses = await Dose.find(visitDoseFilter(baby._id,visitDay)).session(session).lean();
       if (!doses.length) throw conflict('Record this baby’s administered doses or documented deferral for the visit date in the checklist first.');
       if(!owner)await require('./appointmentLinkCorrection').correctAppointmentRecipient(appointment,baby,mother,user,session);
-      const [record] = await MedicalRecord.create([{
-        resident:appointment.resident,appointment:appointment._id,provider:user.userId,providerRole:'midwife',serviceType:'immunization',
-        assessment:'Immunization visit documented in the baby checklist.',
-        serviceDetails:{ledgerSummary:true},
-        completedAt:new Date(),appointmentDate:appointment.slotStart,
-      }],{session});
-      await Baby.updateOne({_id:baby._id},{$push:{completedVisits:{appointmentId:appointment._id,recordId:record._id}}},{session});
-      appointment.status='completed'; appointment.completedAt=new Date(); appointment.completedBy=user.userId; appointment.medicalRecord=record._id;
-      pushStatusHistory(appointment,'completed',user.userId,'Completed from the baby immunization ledger');
-      await appointment.save({session});
-      result={appointment:appointment.toObject(),medicalRecord:record.toObject()};
+      const record = await recordCompletedVisit({appointment,babyId:baby._id,providerId:user.userId,note:'Completed from the baby immunization ledger',session});
+      // The visit is closed, so the baby's next visit is booked from the schedule.
+      const nextAppointment = await require('./appointmentSync').syncImmunizationAppointment(baby._id,{session,actorId:user.userId});
+      result={appointment:appointment.toObject(),medicalRecord:record.toObject(),nextAppointment};
     });
   } finally {await session.endSession();}
   return result;

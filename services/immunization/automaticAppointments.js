@@ -1,118 +1,50 @@
 "use strict";
+// The periodic pass of the same sync every clinical save runs: it picks up what
+// changes without a save (a verified account link, schedule activation, a due
+// date passing without a visit). Running it again changes nothing.
 const mongoose = require("mongoose");
 const Baby = require("../../models/Baby");
-const Dose = require("../../models/ImmunizationDose");
-const Schedule = require("../../models/VaccineSchedule");
-const Appointment = require("../../models/Appointment");
-const User = require("../../models/User");
-const { verifiedAccountFilter } = require("./access");
-const { nextThursday, clinicalVisits } = require("./appointmentPlan");
-const { todayManila, addDays } = require("./calendar");
-const { getCategory } = require("../../config/consultationCategories");
-const { assignVisit } = require("./automaticAssignment");
+const { syncImmunizationAppointment } = require("./appointmentSync");
+const { recordBookingFailure } = require("./bookingOutcome");
 const logger = require("../../utils/logger");
-const reconcileRemovedVisits = async (babyId, now) => {
+
+/**
+ * One baby's sync in its own transaction, fenced on the baby like every clinical write.
+ * A run that throws rolls back whole (no visit without its notice), is recorded on the
+ * baby as failed, and is tried again by the next pass.
+ */
+const runImmunizationAppointmentSync = async (babyId, options = {}) => {
+  const now = options.now ?? new Date();
   const session = await mongoose.startSession();
+  let outcome = null;
   try {
     await session.withTransaction(async () => {
-      const baby = await Baby.findOneAndUpdate(
-        { _id: babyId },
-        { $inc: { revision: 1 } },
-        { session, returnDocument: "after" },
-      ).lean();
-      if (!baby) return;
-      const schedule = await Schedule.findOne({ version: baby.scheduleVersion })
-        .session(session)
-        .lean();
-      if (!schedule) return;
-      const records = await Dose.find({ babyId }).session(session).lean();
-      const account = await User.findOne(
-        verifiedAccountFilter(baby.motherMasterResidentId),
-      )
-        .select("_id")
-        .session(session)
-        .lean();
-      const visits = clinicalVisits(baby, schedule, records, todayManila(now));
-      const rows = await Appointment.find({
-        immunizationBabyId: babyId,
-        status: { $in: ["confirmed", "rescheduled"] },
-      }).session(session);
-      for (const row of rows) {
-        const linked = account && String(account._id) === String(row.resident);
-        const current = linked
-          ? visits.find(
-              (visit) =>
-                visit.thursday === nextThursday(row.immunizationTargetOn),
-            )
-          : null;
-        const remaining = current?.doseKeys || [];
-        if (row.immunizationDoseKeys.join() !== remaining.join())
-          row.immunizationDoseKeys = remaining;
-        const administeredAtVisit = records.some(
-          (record) =>
-            record.state === "administered" &&
-            record.administeredOn === todayManila(row.slotStart),
-        );
-        if (!current && (!administeredAtVisit || !linked)) {
-          row.status = "cancelled";
-          row.immunizationCancellationOrigin = "system";
-          row.cancelReason = linked
-            ? "Vaccine follow-up changed or no outstanding doses remain"
-            : "Verified account link unavailable";
-          row.slotStart = null;
-          row.slotEnd = null;
-          row.immunizationSlotKey = null;
-          row.statusHistory.push({
-            status: "cancelled",
-            timestamp: now,
-            changedBy: null,
-            note: "Clinical schedule reconciled automatically",
-          });
-        }
-        if (row.isModified()) await row.save({ session });
-      }
+      await Baby.updateOne({ _id: babyId }, { $inc: { revision: 1 } }, { session });
+      outcome = await syncImmunizationAppointment(babyId, { ...options, now, session });
     });
+  } catch (error) {
+    await recordBookingFailure(babyId, error, now).catch(() => {});
+    throw error;
   } finally {
     await session.endSession();
   }
+  return outcome;
 };
-const scheduleBaby = async (baby, now) => {
-  await reconcileRemovedVisits(baby._id, now);
-  const schedule = await Schedule.findOne({
-    version: baby.scheduleVersion,
-    activationStatus: "active",
-    effectiveOn: { $lte: todayManila(now) },
-  }).lean();
-  if (!schedule) return;
-  const records = await Dose.find({ babyId: baby._id }).lean();
-  const visits = clinicalVisits(baby, schedule, records, todayManila(now));
-  const end = addDays(
-    todayManila(now),
-    getCategory("immunization").bookingHorizonWeeks * 7,
-  );
-  for (const visit of visits) {
-    for (let day = visit.thursday; day <= end; day = addDays(day, 7)) {
-      if (day < todayManila(now)) continue;
-      const outcome = await assignVisit(baby._id, visit.targetOn, day, now);
-      if (outcome !== "full") break;
-    }
-  }
-};
-const runAutomaticImmunizationAppointments = async ({
-  now = new Date(),
-} = {}) => {
-  const result = { evaluated: 0, failed: 0 };
-  for await (const baby of Baby.find({}).lean().cursor()) {
+
+/** Every baby, every pass, so a run missed during downtime or a failed one is caught up. Counts each outcome. */
+const runAutomaticImmunizationAppointments = async ({ now = new Date(), immunizationDays } = {}) => {
+  const result = { evaluated: 0, failed: 0, outcomes: {} };
+  for await (const baby of Baby.find({}).select("_id").lean().cursor()) {
     result.evaluated++;
     try {
-      await scheduleBaby(baby, now);
+      const { state } = await runImmunizationAppointmentSync(baby._id, { now, immunizationDays });
+      result.outcomes[state] = (result.outcomes[state] ?? 0) + 1;
     } catch (error) {
       result.failed++;
-      logger.error("Automatic immunization assignment failed", {
-        errorName: error?.name,
-      });
+      logger.error("Automatic immunization appointment sync failed", { errorName: error?.name, errorCode: error?.code });
     }
   }
   return result;
 };
-module.exports = { runAutomaticImmunizationAppointments };
+
+module.exports = { runAutomaticImmunizationAppointments, runImmunizationAppointmentSync };

@@ -38,4 +38,20 @@ const withBookingDayLock = async (key, work) => {
   return result;
 };
 
-module.exports = { withBookingDayLock };
+/**
+ * The same day lock, taken inside a transaction the caller already runs (an
+ * immunization record save books the baby's next visit in that save).
+ */
+const lockBookingDay = async (key, session) => {
+  const { matchedCount } = await BookingLock.updateOne({ key }, { $inc: { version: 1 } }, { session });
+  if (matchedCount) return;
+  // The day's first booking: its lock document is created outside the transaction,
+  // which cannot see it, so the transaction retries and takes the lock on its next pass.
+  // Writing it on every call instead would conflict with this transaction forever.
+  await ensureLock(key);
+  const retry = new mongoose.mongo.MongoError(`Booking lock ${key} created; retrying the transaction`);
+  retry.addErrorLabel("TransientTransactionError");
+  throw retry;
+};
+
+module.exports = { withBookingDayLock, lockBookingDay };

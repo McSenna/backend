@@ -14,6 +14,7 @@ const {
   loadQueueOverview,
   loadCategoryAnalytics,
 } = require("../../services/appointment/analyticsService");
+const { loadImmunizationBookingSummary } = require("../../services/immunization/bookingOutcome");
 
 const resolveVisibleKeys = (req) => {
   const { scopeRole, categoryKeys } = resolveQueueScope(req);
@@ -48,7 +49,10 @@ exports.listAppointments = asyncHandler(async (req, res) => {
 
 exports.getQueueOverview = asyncHandler(async (req, res) => {
   const { scopeRole, visibleKeys } = resolveVisibleKeys(req);
-  const { stats, statusCounts, schedule, breakdown } = await loadQueueOverview(visibleKeys);
+  const [{ stats, statusCounts, schedule, breakdown }, immunizationBooking] = await Promise.all([
+    loadQueueOverview(visibleKeys),
+    loadImmunizationBookingSummary(visibleKeys),
+  ]);
 
   return res.json({
     success: true,
@@ -58,6 +62,7 @@ exports.getQueueOverview = asyncHandler(async (req, res) => {
     statusCounts,
     schedule: schedule.map(withQueueRole),
     breakdown,
+    immunizationBooking,
   });
 });
 

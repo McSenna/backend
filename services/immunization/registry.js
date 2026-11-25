@@ -9,13 +9,25 @@ const { todayManila, requireDate } = require('./calendar');
 const { INITIAL_SCHEDULE } = require('./scheduleDefinition');
 const { text } = require('./validation');
 const { forResidentBaby } = require('./residentView');
+// Short names and minimum intervals were added to the seed on 2026-11-25. Copy them onto a
+// seed saved earlier, but only while it awaits clinical verification: an active definition never changes.
+const backfillSeedDetails = () => {
+  const $set = {};
+  const arrayFilters = INITIAL_SCHEDULE.vaccines.map((vaccine,index) => {
+    $set[`vaccines.$[v${index}].shortName`] = vaccine.shortName;
+    if (vaccine.minIntervalDays) $set[`vaccines.$[v${index}].minIntervalDays`] = vaccine.minIntervalDays;
+    return {[`v${index}.key`]:vaccine.key};
+  });
+  return VaccineSchedule.updateOne({version:INITIAL_SCHEDULE.version,activationStatus:'pending_verification'},{$set},{arrayFilters,timestamps:false});
+};
 const ensureInitialSchedule = async () => {
   try {
-    return await VaccineSchedule.findOneAndUpdate({version:INITIAL_SCHEDULE.version},{$setOnInsert:INITIAL_SCHEDULE},{upsert:true,returnDocument:'after'}).lean();
+    await VaccineSchedule.findOneAndUpdate({version:INITIAL_SCHEDULE.version},{$setOnInsert:INITIAL_SCHEDULE},{upsert:true});
   } catch (error) {
     if (error.code !== 11000) throw error;
-    return VaccineSchedule.findOne({version:INITIAL_SCHEDULE.version}).lean();
   }
+  await backfillSeedDetails();
+  return VaccineSchedule.findOne({version:INITIAL_SCHEDULE.version}).lean();
 };
 const searchMothers = async (user, body) => {
   assertMidwife(user);

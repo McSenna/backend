@@ -10,7 +10,7 @@ const Appointment = require("../../models/Appointment");
 const {withAssignedVisits} = require('./appointmentPlan');
 const { todayManila } = require("./calendar");
 const { buildDoseViews } = require("./checklist");
-const { planReminderVisits } = require("./reminderPlanner");
+const { planReminderVisits, withoutFreshConfirmation } = require("./reminderPlanner");
 const logger = require("../../utils/logger");
 
 const verifiedRecipientFilter = (masterResidentId) => ({
@@ -35,9 +35,10 @@ async function reconcileBaby(babyId, now) {
       const schedule = await Schedule.findOne({ version: baby.scheduleVersion, activationStatus: "active", effectiveOn: { $lte: todayManila(now) } }).session(session).lean();
       const records = await Dose.find({ babyId }).session(session).lean();
       const appointments = await Appointment.find({immunizationBabyId:babyId,resident:user?._id}).session(session).lean();
-      const doses = user && schedule ? withAssignedVisits(buildDoseViews(baby, schedule, records, todayManila(now)),appointments,todayManila(now),schedule.dueWindowDays).filter(dose=>dose.appointmentId || schedule.slots.find(slot=>slot.key===dose.slot)?.days===0) : [];
+      // Every pending dose is booked by the appointment sync, so reminders follow appointments only.
+      const doses = user && schedule ? withAssignedVisits(buildDoseViews(baby, schedule, records, todayManila(now)),appointments,todayManila(now),schedule.dueWindowDays).filter(dose=>dose.appointmentId) : [];
       const deliveredOverdue = await Reminder.find({babyId,recipient:user?._id,stage:"overdue",deliveredAt:{$ne:null}}).sort({deliveredAt:1}).session(session).lean();
-      const visits = user && schedule ? planReminderVisits(doses, todayManila(now), schedule.reminderDays, schedule.dueWindowDays, deliveredOverdue) : [];
+      const visits = user && schedule ? withoutFreshConfirmation(planReminderVisits(doses, todayManila(now), schedule.reminderDays, schedule.dueWindowDays, deliveredOverdue), doses, appointments, now) : [];
       const keys = visits.map(visit => `${babyId}:${user._id}:${visit.visitKey}:${visit.stage}`);
       await Reminder.updateMany({ babyId, dedupeKey: { $nin: keys }, status: { $ne: "cancelled" } }, { $set: { status: "cancelled" } }, { session });
       for (const visit of visits) {
@@ -89,7 +90,7 @@ async function reconcileBaby(babyId, now) {
 
 async function runImmunizationReminders({ now = new Date() } = {}) {
   const assignments = await require('./automaticAppointments').runAutomaticImmunizationAppointments({now});
-  const result = { evaluated: 0, failed: assignments.failed };
+  const result = { evaluated: 0, failed: assignments.failed, bookings: { ...assignments.outcomes, failed: assignments.failed } };
   const cursor = Baby.find({}).select("_id").lean().cursor();
   for await (const baby of cursor) {
     result.evaluated += 1;
@@ -106,10 +107,18 @@ function startImmunizationReminderScheduler({ intervalMs = Number(process.env.IM
   if (process.env.IMMUNIZATION_REMINDERS_DISABLED === "true") return () => {};
   if (!Number.isFinite(intervalMs) || intervalMs < 1000) throw new Error("Invalid immunization reminder interval");
   let running = false;
+  let lastBookings = "";
   const tick = async () => {
     if (running) return;
     running = true;
-    try { await runImmunizationReminders(); }
+    try {
+      // Counts by outcome only (never a baby), logged when they change, so the log shows the
+      // job ran and why babies were left unbooked without a line every 15 minutes.
+      const { bookings } = await runImmunizationReminders();
+      const summary = JSON.stringify(bookings);
+      if (summary !== lastBookings) logger.info("Immunization booking pass", bookings);
+      lastBookings = summary;
+    }
     catch (error) { logger.error("Immunization reminder job failed", { errorName: error?.name }); }
     finally { running = false; }
   };

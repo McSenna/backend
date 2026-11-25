@@ -12,7 +12,12 @@ const overviewFacets = (match, start, end) =>
     {
       $facet: {
         byStatus: [{ $group: { _id: "$status", count: { $sum: 1 } } }],
-        byCategory: [{ $group: { _id: "$consultationType", count: { $sum: 1 } } }],
+        // Today's and upcoming bookings, as the breakdown panels say. Every row of all
+        // time made old cancelled or past visits read as upcoming ones (2026-11-25).
+        byCategory: [
+          { $match: { status: { $in: SLOT_OCCUPYING_STATUSES }, slotStart: { $gte: start } } },
+          { $group: { _id: "$consultationType", count: { $sum: 1 } } },
+        ],
         today: [
           {
             $match: {

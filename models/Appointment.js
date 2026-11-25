@@ -47,6 +47,9 @@ const AppointmentSchema = new mongoose.Schema(
     // Immunization only: the child the visit is for. The account holder is the parent.
     childName: { type: String, default: null, trim: true, maxlength: 120 },
     childDateOfBirth: { type: Date, default: null },
+    // Set on immunization visits the system books from the baby's vaccine schedule.
+    // Only these are ever moved, completed or cancelled by that sync.
+    source: { type: String, enum: ["auto_immunization", null], default: null },
     // Immunization only: the slot start while the visit holds its position, null
     // once it is cancelled or declined. Unique, so no two active visits share a time.
     immunizationSlotKey: { type: String, default: null },

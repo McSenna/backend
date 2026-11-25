@@ -12,8 +12,10 @@ const {badRequest,conflict} = require('../../utils/AppError');
 const inBabyTransaction = async (user,body,operation,{clinicalChange = true} = {}) => {
   assertMidwife(user);
   const session = await mongoose.startSession();
+  let nextAppointment = null;
   try {
     await session.withTransaction(async () => {
+      nextAppointment = null;
       const {baby} = await loadContext(user,body,session);
       // Every clinical write and reminder delivery touches the same baby. A
       // concurrent save retries on a fresh snapshot instead of sending stale care.
@@ -29,12 +31,17 @@ const inBabyTransaction = async (user,body,operation,{clinicalChange = true} = {
       await operation({baby,schedule,doseKey,vaccine,current,slot,session});
       await require('./medicalRecordSummary').syncImmunizationMedicalRecord(baby,schedule,user,session);
       // Keep cancellation in the same transaction as the clinical change.
-      if (clinicalChange) await require('./reminderWorker').cancelPendingForBaby(baby._id,session);
+      if (clinicalChange) {
+        await require('./reminderWorker').cancelPendingForBaby(baby._id,session);
+        // The baby's next visit follows the record in the same save, so a failed booking undoes the save.
+        nextAppointment = await require('./appointmentSync').syncImmunizationAppointment(baby._id,{session,actorId:user.userId});
+      }
     });
   } catch (error) {
     if (error.code === 11000) throw conflict('This dose has already been recorded. Reload the checklist.');
     throw error;
   } finally {await session.endSession();}
+  return nextAppointment;
 };
 const previousValue = (current) => {
   if (!current) return null;

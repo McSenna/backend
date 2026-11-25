@@ -143,7 +143,8 @@ const immunizationTiming = async (check, request) => {
     motherMasterResidentId: "TIMING-MOTHER", name: "Fictional baby", dateOfBirth: "2026-09-20",
     scheduleVersion: "timing-test", createdBy: motherId, requestKey: "timing-baby",
   });
-  const now = new Date("2026-10-08T01:00:00Z");
+  // Visits are booked 7 days before their Thursday (2026-11-25), so the 11-05 visit is assigned on 10-29.
+  const now = new Date("2026-10-29T01:00:00Z");
 
   const realUpdateOne = Notification.updateOne.bind(Notification);
   Notification.updateOne = async () => { throw new Error("simulated inbox outage"); };
@@ -155,7 +156,7 @@ const immunizationTiming = async (check, request) => {
   await Promise.all([runAutomaticImmunizationAppointments({ now }), runAutomaticImmunizationAppointments({ now })]);
   const visit = await Appointment.findOne({ immunizationBabyId: baby._id }).lean();
   const notices = await Notification.find({ recipient: motherId, type: "appointment_confirmed" }).lean();
-  check("the visit is four weeks away", visit && visit.slotStart - now > 27 * DAY_MS, visit?.slotStart?.toISOString());
+  check("the visit is a week away", visit && visit.slotStart - now > 6 * DAY_MS, visit?.slotStart?.toISOString());
   check("the parent's confirmation is written when the visit is assigned, once despite two runs",
     notices.length === 1 && String(notices[0].appointment) === String(visit._id));
   check("it gives the date, time, queue number, place and what to bring",
@@ -172,10 +173,12 @@ const immunizationTiming = async (check, request) => {
   const push = sent.find((m) => m.title === "Appointment");
   check("the push goes out now and stays discreet on the lock screen",
     push?.body === "Your appointment is confirmed for Nov 5, 2026 at 8:00 AM (Asia/Manila).", push?.body);
-  const remindersOn = (await Reminder.find({ babyId: baby._id }).lean()).length;
-  await runImmunizationReminders({ now: new Date("2026-10-29T01:00:00Z") });
-  check("the 7-day reminder still arrives separately",
-    (await Notification.countDocuments({ recipient: motherId, type: "immunization_reminder" })) === 1 && remindersOn === 0);
+  await runImmunizationReminders({ now: new Date(now.getTime() + 2 * 60 * 60 * 1000) });
+  check("the booking day brings one message, not also the 7-day reminder",
+    (await Notification.countDocuments({ recipient: motherId, type: "immunization_reminder" })) === 0);
+  await runImmunizationReminders({ now: new Date("2026-11-04T01:00:00Z") });
+  check("the day-before reminder still arrives separately",
+    (await Notification.countDocuments({ recipient: motherId, type: "immunization_reminder" })) === 1);
 
   const midwife = await createUser("midwife");
   const parent = await createUser("resident");

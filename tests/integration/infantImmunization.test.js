@@ -92,8 +92,8 @@ const call = (path, user, body) => h.request(`/immunization${path}`, {method:'PO
     assert.equal(replayVisit.body.medicalRecord._id,completedVisit.body.medicalRecord._id,'visit completion replays without duplicate record');
     assert.deepEqual(completedVisit.body.medicalRecord.serviceDetails,{ledgerSummary:true},'legacy summary contains no baby identity or clinical ledger IDs');
     const {addDays}=require('../../services/immunization/calendar');
-    const {nextThursday}=require('../../services/immunization/appointmentPlan');
-    const priorThursday=nextThursday(addDays(visitDay,-7));
+    const weekBefore=addDays(visitDay,-7);
+    const priorThursday=addDays(weekBefore,(4-new Date(`${weekBefore}T00:00:00Z`).getUTCDay()+7)%7);
     const activeVisit=await Appointment.create({resident:mother._id,consultationType:'immunization',immunizationBabyId:baby._id,immunizationVisitKey:`${baby._id}:${mother._id}:${priorThursday}`,immunizationTargetOn:priorThursday,immunizationDoseKeys:['penta-1'],status:'processing',slotStart:new Date(priorThursday+'T08:00:00+08:00'),ageTier:0,prioritySortKey:0});
     const correctedMother=await h.createStaff('resident');
     await User.updateOne({_id:mother._id},{$unset:{masterResidentId:1}});

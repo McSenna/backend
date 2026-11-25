@@ -58,6 +58,8 @@ const CONSULTATION_CATEGORIES = [
     scheduling: "weekly",
     // Mornings only, as the health office decided on 2026-10-01.
     serviceWindows: [{ start: "08:00", end: "12:00" }],
+    // Automatic visits fall on the day a dose is due (moved to the next listed
+    // weekday); a full day rolls forward to the next one within this horizon.
     bookingHorizonWeeks: 8,
   },
   {
