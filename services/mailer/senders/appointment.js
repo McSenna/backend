@@ -5,6 +5,12 @@ const { sendMail, hasCredentials, maskEmail } = require("../mailService");
 const CONTACT_LINE = "Questions? Email help@maslogcare.ph or visit your nearest Maslog Barangay Health Center.";
 const { BEFORE_YOU_COME } = require("../../../config/visitInstructions");
 const CANT_MAKE_IT = "Can't make it? Email help@maslogcare.ph.";
+const NOT_YOU =
+  "Did not make this change? Contact the Barangay Maslog health center right away so your account can be secured.";
+const BOOK_AGAIN = "You can book a new appointment in the MaslogCare app anytime.";
+
+// Staff can also change a visit; only the account holder's own change could be someone else using the account.
+const ownChangeCheck = (details) => (details?.changedByResident ? [NOT_YOU, ""] : []);
 
 const describeVisit = (details, noun) => {
   const type = String(details?.appointmentType ?? "").trim();
@@ -17,9 +23,11 @@ const detailLines = (fullname, details, workerLabel = "Doctor") =>
     ["Appointment type", details.appointmentType],
     ["Date", details.date],
     ["Time", details.time],
-    [workerLabel, details.doctor || details.worker || "Medical mission team"],
+    ["Previous schedule", details.previousSlot],
+    // A request cancelled before it was given a time has nobody assigned to name.
+    [workerLabel, details.doctor || details.worker || (details.date ? "Medical mission team" : null)],
     ["Location", details.location],
-    ["Reason", details.declineReason],
+    ["Reason", details.declineReason || details.cancelReason],
   ]
     .filter(([, value]) => value)
     .map(([label, value]) => `${label}: ${value}`);
@@ -57,7 +65,22 @@ const sendAppointmentRescheduledEmail = (email, fullname = "User", details = {})
     "",
     ...detailLines(fullname, details),
     "",
+    ...ownChangeCheck(details),
     CANT_MAKE_IT,
+    "",
+    CONTACT_LINE,
+  ]);
+
+const sendAppointmentCancelledEmail = (email, fullname = "User", details = {}) =>
+  sendAppointmentEmail("appointment cancelled", email, "MaslogCare – Appointment Cancelled", [
+    `Hello ${fullname},`,
+    "",
+    `${describeVisit(details, details.date ? "appointment" : "appointment request")} has been cancelled.`,
+    "",
+    ...detailLines(fullname, details),
+    "",
+    ...ownChangeCheck(details),
+    BOOK_AGAIN,
     "",
     CONTACT_LINE,
   ]);
@@ -91,6 +114,7 @@ const sendAppointmentReminderEmail = (email, fullname = "User", details = {}) =>
 module.exports = {
   sendAppointmentConfirmationEmail,
   sendAppointmentRescheduledEmail,
+  sendAppointmentCancelledEmail,
   sendAppointmentDeclinedEmail,
   sendAppointmentReminderEmail,
 };

@@ -28,6 +28,10 @@ exports.serveIdDocument = asyncHandler(async (req, res) => {
     throw notFound("Verification record not found.", ERROR_CODES.NOT_FOUND);
   }
 
+  if (!verification.idFilePath) {
+    throw notFound("This registration has no ID document.", ERROR_CODES.NOT_FOUND);
+  }
+
   const resolvedPath = resolveIdDocumentPath(verification.idFilePath);
   if (!resolvedPath) {
     throw notFound(

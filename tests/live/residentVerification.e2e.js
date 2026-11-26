@@ -87,7 +87,6 @@ function request(method, path, { body, token, headers = {}, raw = false } = {}) 
 }
 
 const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(512, 0x20)]);
-const PDF = Buffer.concat([Buffer.from("%PDF-1.7\n"), Buffer.alloc(512, 0x20)]);
 const dataUri = (buffer, mime) => `data:${mime};base64,${buffer.toString("base64")}`;
 
 function registrationPayload(key, overrides = {}) {
@@ -109,10 +108,6 @@ function registrationPayload(key, overrides = {}) {
       cityMunicipality: process.env.RESIDENT_CITY_MUNICIPALITY || "Legazpi City",
       province: process.env.RESIDENT_PROVINCE || "Albay",
     },
-    idType: "philsys",
-    idNumber: "1234-5678-9012-3456",
-    idFileName: "philsys_front.jpg",
-    idDocument: dataUri(JPEG, "image/jpeg"),
     ...overrides,
   };
 }
@@ -216,46 +211,21 @@ async function run() {
     JSON.stringify(registered.data)
   );
 
-  const missingId = await request("POST", "/register", {
-    body: { ...registrationPayload("noid"), idDocument: undefined, idFile: undefined },
-    headers: NATIVE,
-  });
-  check(
-    "a registration without an ID document is refused",
-    missingId.status === 400 || missingId.status === 422,
-    `status ${missingId.status}`
-  );
-  check(
-    "the refusal names the ID document field",
-    JSON.stringify(missingId.data ?? {}).toLowerCase().includes("iddocument"),
-    JSON.stringify(missingId.data)
-  );
-
-  const badIdType = await request("POST", "/register", {
-    body: registrationPayload("badtype", { idType: "library_card" }),
-    headers: NATIVE,
-  });
-  check(
-    "an unsupported ID type is refused",
-    badIdType.status === 400 || badIdType.status === 422,
-    `status ${badIdType.status}`
-  );
-  check(
-    "the refusal names the ID type field",
-    JSON.stringify(badIdType.data ?? {}).toLowerCase().includes("idtype"),
-    JSON.stringify(badIdType.data)
-  );
-
-  const badDocument = await request("POST", "/register", {
-    body: registrationPayload("badfile", {
-      idDocument: dataUri(Buffer.from("GIF89a and some padding here"), "image/jpeg"),
+  // Installed app builds from before 2026-11-26 still send an ID. It must not
+  // block their sign-up, and the server ignores it rather than storing it.
+  const olderBuild = await request("POST", "/register", {
+    body: await verifiedRegistration("olderbuild", {
+      idType: "philsys",
+      idNumber: "1234-5678-9012-3456",
+      idFileName: "philsys_front.jpg",
+      idDocument: dataUri(JPEG, "image/jpeg"),
     }),
     headers: NATIVE,
   });
   check(
-    "a document whose bytes are not JPG, PNG or PDF is refused",
-    badDocument.status === 400 || badDocument.status === 422,
-    `status ${badDocument.status}`
+    "an older app build that still sends an ID can register",
+    olderBuild.status === 201,
+    `status ${olderBuild.status} ${JSON.stringify(olderBuild.data ?? olderBuild.text)}`
   );
 
   console.log("\n=== Login is blocked while pending ===");
@@ -301,11 +271,9 @@ async function run() {
   );
   check("the new registration appears in the queue", Boolean(ours));
   check(
-    "the queue masks ID numbers",
-    Boolean(ours) &&
-    ours.maskedIdNumber?.endsWith("3456") &&
-    !ours.maskedIdNumber.includes("1234-5678"),
-    `masked as ${ours?.maskedIdNumber}`
+    "the queue shows no ID for a sign-up made without one",
+    Boolean(ours) && ours.hasIdDocument === false && ours.maskedIdNumber === "",
+    JSON.stringify(ours)
   );
   check(
     "the queue never carries the stored file path",
@@ -329,33 +297,22 @@ async function run() {
   });
   check("the review detail loads", detail.status === 200);
   check(
-    "the reviewing admin sees the unmasked ID number",
-    detail.data?.request?.verification?.idNumber === "1234-5678-9012-3456",
-    String(detail.data?.request?.verification?.idNumber)
+    "the review detail says no ID document was submitted",
+    detail.data?.request?.verification?.hasIdDocument === false &&
+    detail.data?.request?.verification?.documentUrl === null,
+    JSON.stringify(detail.data?.request?.verification)
   );
 
-  console.log("\n=== The ID document is admin-only ===");
+  console.log("\n=== The ID document route stays admin-only ===");
 
   const document = await request("GET", `/admin/user-requests/${requestId}/document`, {
     token: adminToken,
     headers: WEB,
-    raw: true,
   });
-  check("an admin can stream the document", document.status === 200, `status ${document.status}`);
   check(
-    "it is served as an inline JPEG, not a download",
-    document.headers["content-type"] === "image/jpeg" &&
-    String(document.headers["content-disposition"]).startsWith("inline"),
-    `${document.headers["content-type"]} / ${document.headers["content-disposition"]}`
-  );
-  check(
-    "the document is not cached by the browser",
-    String(document.headers["cache-control"]).includes("no-store"),
-    String(document.headers["cache-control"])
-  );
-  check(
-    "the streamed bytes are the uploaded document",
-    document.buffer?.length === JPEG.length && document.buffer[0] === 0xff
+    "an admin asking for a document that was never submitted gets 404",
+    document.status === 404,
+    `status ${document.status}`
   );
 
   const anonymous = await request("GET", `/admin/user-requests/${requestId}/document`, {
@@ -413,12 +370,7 @@ async function run() {
   console.log("\n=== Rejection ===");
 
   const secondRegistration = await request("POST", "/register", {
-    body: await verifiedRegistration("reject", {
-      idType: "drivers_license",
-      idNumber: "N01-23-456789",
-      idFileName: "license.pdf",
-      idDocument: dataUri(PDF, "application/pdf"),
-    }),
+    body: await verifiedRegistration("reject"),
     headers: NATIVE,
   });
   check("a second registration is accepted", secondRegistration.status === 201);
@@ -454,7 +406,7 @@ async function run() {
     const rejected = await request("PATCH", `/admin/user-requests/${second._id}/reject`, {
       token: adminToken,
       headers: WEB,
-      body: { reason: "Information does not match the ID" },
+      body: { reason: "Incomplete registration information" },
     });
     check("the request can be rejected with a reason", rejected.status === 200, `status ${rejected.status}`);
     check(

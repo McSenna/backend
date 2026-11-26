@@ -4,6 +4,16 @@ const h = require("./helpers/medicalRecordHarness");
 const MedicalRecord = require("../../models/MedicalRecord");
 const Dose = require("../../models/ImmunizationDose");
 const User = require("../../models/User");
+const { INITIAL_SCHEDULE } = require("../../services/immunization/scheduleDefinition");
+const { targetDate } = require("../../services/immunization/calendar");
+
+// Older than the last dose's 12 months, so every dose can be recorded, each dated at the age it
+// needs (doses the baby is too young for are refused since 2026-11-26).
+const BORN = "2025-09-01";
+const ageDateOf = (doseKey) => {
+  const dose = INITIAL_SCHEDULE.vaccines.flatMap((vaccine) => vaccine.doses).find((item) => item.key === doseKey);
+  return targetDate(BORN, INITIAL_SCHEDULE.slots.find((slot) => slot.key === dose.slot));
+};
 const call = (path, user, body) =>
   h.request(`/immunization${path}`, {
     method: "POST",
@@ -22,7 +32,7 @@ const call = (path, user, body) =>
       (
         await call("/babies", midwife, {
           motherMasterResidentId: "TEST-F",
-          dateOfBirth: "2026-01-01",
+          dateOfBirth: BORN,
           requestKey: key,
         })
       ).body.baby;
@@ -32,7 +42,7 @@ const call = (path, user, body) =>
     const administration = (doseKey) => ({
       ...context,
       doseKey,
-      administeredOn: "2026-01-01",
+      administeredOn: ageDateOf(doseKey),
       historical: true,
       administeredBy: "Fictional historical clinician",
     });

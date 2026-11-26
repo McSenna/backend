@@ -8,6 +8,7 @@ const {administrationFields,calendarInput,text} = require('./validation');
 const {targetDate,todayManila} = require('./calendar');
 const {assertRevision} = require('./doseRevision');
 const {badRequest,conflict} = require('../../utils/AppError');
+const {assertDoseAgeReached,assertGivenAtAge} = require('./doseEligibility');
 
 const inBabyTransaction = async (user,body,operation,{clinicalChange = true} = {}) => {
   assertMidwife(user);
@@ -27,6 +28,8 @@ const inBabyTransaction = async (user,body,operation,{clinicalChange = true} = {
       if (!vaccine) throw badRequest('Choose an existing vaccine and scheduled dose.');
       const dose = vaccine.doses.find(item => item.key === doseKey);
       const slot = schedule.slots.find(item => item.key === dose.slot);
+      // A baby too young for this dose cannot have it entered, planned or changed (kape, 2026-11-26).
+      assertDoseAgeReached(baby,slot);
       const current = await Dose.findOne({babyId:baby._id,doseKey}).session(session);
       await operation({baby,schedule,doseKey,vaccine,current,slot,session});
       await require('./medicalRecordSummary').syncImmunizationMedicalRecord(baby,schedule,user,session);
@@ -53,6 +56,7 @@ const saveAdministration = (user,body) => inBabyTransaction(user,body,async ({ba
   if (current?.state === 'administered') throw conflict('This dose is already administered. Use a correction with a reason.');
   if (current?.workflowStatus === 'draft') assertRevision(current,body.expectedRevision);
   const values = await administrationFields(user,baby,vaccine,body);
+  assertGivenAtAge(baby,slot,values.administeredOn);
   const targetOn = targetDate(baby.dateOfBirth,slot);
   values.reviewRequired = values.historical || values.administeredOn !== targetOn;
   if (!current) {
@@ -71,6 +75,7 @@ const correctAdministration = (user,body) => inBabyTransaction(user,body,async (
   const event = audit(user,body.action,reason,current);
   if (body.action === 'correct') {
     const values = await administrationFields(user,baby,vaccine,body.administration || {},current);
+    assertGivenAtAge(baby,slot,values.administeredOn);
     values.reviewRequired = values.historical || values.administeredOn !== targetDate(baby.dateOfBirth,slot);
     current.set(values);
   } else current.set({state:'void',reviewRequired:true,followUpOn:undefined});

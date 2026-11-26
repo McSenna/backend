@@ -3,6 +3,7 @@
 const { markCancelled, cancelAutomaticVisit } = require("../immunization/appointmentCancellation");
 const { loadAppointmentOrFail } = require("../appointment/lookup");
 const { processMissionSchedulePriorityQueue } = require("../triageQueue");
+const { emailCancelled } = require("./changeEmail");
 const logger = require("../../utils/logger");
 const {
   CANCELLABLE_STATUSES,
@@ -66,6 +67,7 @@ const cancelAppointmentByResident = async ({ req, appointmentId, residentId, rea
   assertStatusAllows(appointment, CANCELLABLE_STATUSES, "cancelled");
 
   const freedMissionScheduleId = appointment.missionSchedule;
+  const previousSlotStart = appointment.slotStart;
   const staffId = appointment.assignedBy;
   const serviceLabel = serviceLabelOf(appointment.consultationType);
   const trimmedReason = trimReason(reason);
@@ -85,6 +87,7 @@ const cancelAppointmentByResident = async ({ req, appointmentId, residentId, rea
     buildNotifications({ appointment, serviceLabel, reason: trimmedReason, staffId }),
     "resident-cancel"
   );
+  void emailCancelled({ appointmentId: appointment._id, previousSlotStart, actorId: residentId });
 
   logAction({
     req,

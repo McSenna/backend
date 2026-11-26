@@ -16,36 +16,39 @@ const ResidentVerificationSchema = new mongoose.Schema(
       required: true,
       index: true,
     },
+    // Government ID fields are filled only on registrations made before the
+    // ID step was removed (2026-11-26). New registrations leave them empty and
+    // are verified against the Barangay Master List or by admin review.
     idType: {
       type: String,
-      required: [true, "ID Type is required"],
+      default: "",
       trim: true,
       index: true,
     },
     idTypeName: {
       type: String,
-      required: [true, "ID Type Name is required"],
+      default: "",
       trim: true,
     },
     idNumber: {
       type: String,
-      required: [true, "ID Number is required"],
+      default: "",
       trim: true,
       maxlength: [100, "ID Number must not exceed 100 characters"],
     },
     idFilePath: {
       type: String,
-      required: [true, "ID File Path is required"],
+      default: "",
       trim: true,
     },
     idFileName: {
       type: String,
-      default: "document",
+      default: "",
       trim: true,
     },
     idMimeType: {
       type: String,
-      required: true,
+      default: "",
       trim: true,
     },
     idFileSize: {
@@ -111,7 +114,8 @@ ResidentVerificationSchema.methods.toAdminSummary = function () {
     user: this.user,
     idType: this.idType,
     idTypeName: this.idTypeName,
-    maskedIdNumber: maskIdNumber(this.idNumber),
+    hasIdDocument: Boolean(this.idFilePath),
+    maskedIdNumber: this.idNumber ? maskIdNumber(this.idNumber) : "",
     idMimeType: this.idMimeType,
     idFileSize: this.idFileSize,
     verificationStatus: this.verificationStatus,

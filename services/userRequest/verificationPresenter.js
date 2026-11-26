@@ -11,6 +11,10 @@ const DETAIL_USER_FIELDS =
 
 const methodOf = (item) => item.verificationMethod || VERIFICATION_METHODS.ADMIN_REVIEW;
 
+// Only registrations made before the ID step was removed carry a document.
+const hasIdDocument = (item) => Boolean(item.idFilePath);
+const maskedIdOf = (item) => (item.idNumber ? maskIdNumber(item.idNumber) : "");
+
 const toListRow = (item) => {
   const user = item.user || {};
   return {
@@ -28,7 +32,8 @@ const toListRow = (item) => {
     },
     idType: item.idType,
     idTypeName: item.idTypeName,
-    maskedIdNumber: maskIdNumber(item.idNumber),
+    hasIdDocument: hasIdDocument(item),
+    maskedIdNumber: maskedIdOf(item),
     idMimeType: item.idMimeType,
     idFileSize: item.idFileSize,
     verificationStatus: item.verificationStatus,
@@ -68,8 +73,9 @@ const toDetail = (verification) => {
       idType: verification.idType,
       idTypeName: verification.idTypeName,
       idNumber: verification.idNumber,
-      maskedIdNumber: maskIdNumber(verification.idNumber),
-      idFileName: verification.idFileName || "document",
+      hasIdDocument: hasIdDocument(verification),
+      maskedIdNumber: maskedIdOf(verification),
+      idFileName: verification.idFileName || (hasIdDocument(verification) ? "document" : ""),
       idMimeType: verification.idMimeType,
       idFileSize: verification.idFileSize,
       verificationStatus: verification.verificationStatus,
@@ -79,7 +85,9 @@ const toDetail = (verification) => {
       verifiedAt: verification.verifiedAt || null,
       verificationMethod: methodOf(verification),
       submittedAt: verification.createdAt,
-      documentUrl: `/api/admin/user-requests/${verification._id}/document`,
+      documentUrl: hasIdDocument(verification)
+        ? `/api/admin/user-requests/${verification._id}/document`
+        : null,
     },
   };
 };

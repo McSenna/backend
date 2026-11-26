@@ -24,8 +24,10 @@ const row = (firstName, civilStatus, address = "Purok 1, Centro") => ({
       dateOfBirth: new Date("1980-01-01"), address: "Test Hall",
     });
     const headers = asAdmin(admin);
+    // Every fixture shares a last name and birth date, so each one after the first
+    // is a look-alike that the Add form only saves once the admin confirms.
     const create = async (payload) => {
-      const response = await request(BASE, { method: "POST", headers, body: payload });
+      const response = await request(BASE, { method: "POST", headers, body: { ...payload, allowDuplicate: true } });
       assert.equal(response.status, 201, JSON.stringify(response.body));
       return response.body.record;
     };

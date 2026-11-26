@@ -14,7 +14,7 @@ const VERIFIED_MESSAGE =
   "Your registration is complete and your account is verified. You can now log in to MaslogCare.";
 
 exports.register = asyncHandler(async (req, res) => {
-  const { user, verification, idTypeName, verified, masterListOutcome } =
+  const { user, verification, verified, masterListOutcome } =
     await submitResidentRegistration(req.body);
   const status = verified ? "approved" : "pending";
 
@@ -30,7 +30,6 @@ exports.register = asyncHandler(async (req, res) => {
     resourceId: String(user._id),
     metadata: {
       email: user.email,
-      idType: idTypeName,
       verificationId: String(verification._id),
       status,
       verificationMethod: verification.verificationMethod,

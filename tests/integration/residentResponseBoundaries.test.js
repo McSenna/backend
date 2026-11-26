@@ -132,7 +132,7 @@ const ok = (result, label) => assert.ok(result.status < 300, `${label}: ${result
     const complete = {fullname:'Test Person',email:'test.person@maslogcare.test',password:'TestPass1!',gender:'female',dateOfBirth:'1990-01-01',address:'Test address line'};
     const structured = {firstName:'Test',surname:'Person',email:'test.person@maslogcare.test',password:'TestPass1!',sex:'female',dateOfBirth:'1990-01-01',address:{barangay:'Maslog'}};
     for (const key of Object.keys(complete)) await refuses('/register',{...complete,[key]:{a:1}},`a non-text ${key}`);
-    for (const key of ['firstName','surname','email','password','sex','dateOfBirth','phone','idType','idNumber','emailVerificationToken']) await refuses('/register',{...structured,[key]:{a:1}},`a structured non-text ${key}`);
+    for (const key of ['firstName','surname','email','password','sex','dateOfBirth','phone','emailVerificationToken']) await refuses('/register',{...structured,[key]:{a:1}},`a structured non-text ${key}`);
     console.log('Resident response boundaries passed');
   } catch (error) {
     failed = true;

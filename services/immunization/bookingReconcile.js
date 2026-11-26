@@ -41,7 +41,7 @@ const preview = async (baby, { assumeVerified, now, immunizationDays }) => {
 
 /** What a run does to the baby's upcoming automatic visit. An unverified schedule leaves it alone. */
 const changeOf = (before, outcome) => {
-  const booked = outcome.state === "scheduled" ? outcome.appointment : null;
+  const booked = ["scheduled", "awaiting_completion"].includes(outcome.state) ? outcome.appointment : null;
   if (!before) return booked ? "book" : "none";
   if (!booked) return outcome.state === "unverified" ? "none" : "withdraw";
   if (String(booked._id) !== before._id) return "replace";

@@ -94,8 +94,6 @@ async function verifiedEmailToken(email) {
   return token;
 }
 
-const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(512, 0x20)]);
-
 const defaultAddress = () => ({
   houseNumberOrPurok: "Purok 3",
   street: "Sampaguita St.",
@@ -118,10 +116,6 @@ async function register(person, extra = {}) {
     contactNumber: "09171234567",
     email,
     password: "TestPass123!",
-    idType: "philsys",
-    idNumber: "0000-0000-0000-0000",
-    idFileName: "test_id.jpg",
-    idDocument: `data:image/jpeg;base64,${JPEG.toString("base64")}`,
     ...person,
     ...extra,
   };

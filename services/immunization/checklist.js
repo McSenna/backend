@@ -1,5 +1,6 @@
 'use strict';
 const { targetDate, addDays } = require('./calendar');
+// `eligible`: the baby is old enough for the dose today, so it may be entered (2026-11-26).
 const buildDoseViews = (baby, schedule, records, today) => {
   const byDose = new Map(records.map(record => [record.doseKey,record]));
   return schedule.vaccines.flatMap(vaccine => vaccine.doses.map(dose => {
@@ -14,7 +15,7 @@ const buildDoseViews = (baby, schedule, records, today) => {
     if (record?.state === 'void' && !record.followUpOn) status = 'Requires review';
     if (record?.state === 'deferred') status = 'Deferred';
     if (record?.state === 'administered') status = 'Administered';
-    return {key:dose.key,vaccineKey:vaccine.key,label:dose.label,slot:dose.slot,targetOn,scheduledOn,status,reviewRequired,record};
+    return {key:dose.key,vaccineKey:vaccine.key,label:dose.label,slot:dose.slot,targetOn,scheduledOn,status,reviewRequired,eligible:targetOn <= today,record};
   }));
 };
 module.exports = { buildDoseViews };

@@ -12,6 +12,7 @@ const {todayManila} = require('./calendar');
 const {assertValidObjectId} = require('../../utils/objectId');
 const {badRequest,conflict,notFound} = require('../../utils/AppError');
 const {assertCompletionDayReached} = require('../appointment/serviceDayRules');
+const {assertVisitCompletionOpen} = require('./completionWindow');
 const {visitDoseFilter} = require('./visitDoses');
 
 const completeImmunizationVisit = async (user,body) => {
@@ -37,6 +38,7 @@ const completeImmunizationVisit = async (user,body) => {
       }
       if (!COMPLETABLE_STATUSES.includes(appointment.status)) throw conflict('Only a scheduled or processing visit can be completed.');
       assertCompletionDayReached(appointment);
+      assertVisitCompletionOpen();
       const visitDay = todayManila(appointment.slotStart);
       const doses = await Dose.find(visitDoseFilter(baby._id,visitDay)).session(session).lean();
       if (!doses.length) throw conflict('Record this baby’s administered doses or documented deferral for the visit date in the checklist first.');

@@ -8,6 +8,8 @@ const harness = require("./helpers/masterListHarness");
 
 const { check, request, json, setAutoVerify, tokenFor, asAdmin, register, MOBILE } = harness;
 
+const LEGACY_JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(512, 0x20)]);
+
 const PUBLIC_KEYS = ["email", "message", "status", "success", "userId"];
 const publicKeysOf = (response) => Object.keys(response.body).sort().join(",");
 
@@ -109,6 +111,25 @@ async function trustedFieldsIgnored() {
   check("forged fields cannot change the role", forged.user?.role === "resident");
 }
 
+async function noGovernmentId() {
+  console.log("\nRegistration needs no government ID");
+  const legacy = await register(
+    { firstName: "Olda", surname: "Build", dateOfBirth: "1995-06-06" },
+    {
+      idType: "philsys",
+      idNumber: "1234-5678-9012-3456",
+      idFileName: "old_build.jpg",
+      idDocument: `data:image/jpeg;base64,${LEGACY_JPEG.toString("base64")}`,
+    }
+  );
+  check("an older app build that still sends an ID is accepted", legacy.response.status === 201, json(legacy.response));
+  check(
+    "the ID it sends is not stored",
+    !legacy.verification?.idFilePath && !legacy.verification?.idNumber && !legacy.verification?.idType,
+    JSON.stringify(legacy.verification)
+  );
+}
+
 async function raceFallback() {
   console.log("\nRace: a record linked between the check and the save");
   setAutoVerify(true);
@@ -158,10 +179,19 @@ async function adminReview(admin, policyOffMatch, wrongSex) {
   const masterList = detail.body.request?.masterList;
   check("detail includes the master list check", masterList?.outcome === "matched", json(detail));
   check("detail shows the candidate record", masterList?.candidates?.[0]?.firstName === "Testa");
+  const submitted = detail.body.request?.verification;
+  check(
+    "detail says no ID document was submitted",
+    submitted?.hasIdDocument === false && submitted?.documentUrl === null && submitted?.maskedIdNumber === "",
+    JSON.stringify(submitted)
+  );
+  const documentRead = await request(`${path}/document`, { headers: asAdmin(admin) });
+  check("the document route answers 404 for a sign-up without an ID", documentRead.status === 404, `got ${documentRead.status}`);
 
   const list = await request("/admin/user-requests?status=pending", { headers: asAdmin(admin) });
   const row = list.body.requests?.find((item) => item._id === String(policyOffMatch.verification._id));
   check("list rows carry the outcome", row?.masterListOutcome === "matched" && row?.verificationMethod === "admin_review", JSON.stringify(row));
+  check("list rows say no ID document was submitted", row?.hasIdDocument === false && row?.maskedIdNumber === "", JSON.stringify(row));
 
   const approved = await request(`${path}/approve`, { method: "PATCH", headers: asAdmin(admin) });
   const afterApprove = await User.findById(policyOffMatch.user._id).lean();
@@ -212,6 +242,7 @@ async function masterRecordsUntouched(before, fern) {
     const policyOffMatch = await policyOff();
     const { wrongSex } = await policyOn();
     await trustedFieldsIgnored();
+    await noGovernmentId();
     await raceFallback();
     await modelRules();
     const fern = await adminReview(admin, policyOffMatch, wrongSex);

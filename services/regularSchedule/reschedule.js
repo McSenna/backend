@@ -8,6 +8,7 @@ const { assertNoSameDayBooking } = require("../appointment/bookingCommit");
 const { withBookingDayLock } = require("../appointment/dayLock");
 const { dayLockKey } = require("../immunization/weeklyBooking");
 const { buildRescheduleNotifications } = require("../residentAppointment/rescheduleNotice");
+const { emailRescheduled } = require("../residentAppointment/changeEmail");
 const {
   RESCHEDULABLE_STATUSES,
   assertOwnership,
@@ -70,6 +71,7 @@ const rescheduleRegularByResident = async ({ req, appointment, residentId, actor
   const serviceLabel = serviceLabelOf(categoryKey);
   const labels = formatSlotLabels(updated.slotStart);
   await notify(buildRescheduleNotifications({ appointment: updated, serviceLabel, labels, staffId }), "resident-reschedule");
+  void emailRescheduled({ appointmentId: updated._id, previousSlotStart, actorId: residentId });
 
   logAction({
     req,

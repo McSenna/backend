@@ -27,7 +27,8 @@ const buildScheduleDetails = (populated) => {
     doctorLabel,
     appointmentTypeLabel,
     details: {
-      ...formatAppointmentDetails(populated.slotStart, labels.worker, labels.location),
+      // A cancelled request that never had a time has no date, place or worker to name.
+      ...(populated.slotStart ? formatAppointmentDetails(populated.slotStart, labels.worker, labels.location) : {}),
       appointmentType: appointmentTypeLabel,
       ...(labels.patientName ? { patientName: labels.patientName } : {}),
     },

@@ -6,8 +6,6 @@ const {
   validateDateOfBirth,
 } = require("./basicValidators");
 const {
-  isValidIdType,
-  isValidIdNumber,
   isValidPhMobile,
   isValidNamePart,
   isValidSuffix,
@@ -97,24 +95,6 @@ const checkAddress = (data, fail) => {
   if (line.length > 255) fail("address", "Address must not exceed 255 characters");
 };
 
-const checkGovernmentId = (data, fail) => {
-  if (!String(data.idType ?? "").trim()) {
-    fail("idType", "ID Type is required");
-  } else if (!isValidIdType(data.idType)) {
-    fail("idType", "Please select a valid accepted ID Type");
-  }
-
-  if (!String(data.idNumber ?? "").trim()) {
-    fail("idNumber", "ID Number is required");
-  } else if (!isValidIdNumber(data.idNumber)) {
-    fail("idNumber", "Please enter a valid ID Number between 3 and 50 characters");
-  }
-
-  if (!data.idDocument && !data.idFile && !data.uploadedId) {
-    fail("idDocument", "Valid Government ID upload is required (JPG, PNG, or PDF)");
-  }
-};
-
 const validateResidentRegistration = (data = {}) => {
   const errors = [];
   const fieldErrors = {};
@@ -128,7 +108,6 @@ const validateResidentRegistration = (data = {}) => {
   checkPersonalDetails(data, fail);
   checkCredentials(data, fail);
   checkAddress(data, fail);
-  checkGovernmentId(data, fail);
 
   return { isValid: errors.length === 0, errors, fieldErrors };
 };

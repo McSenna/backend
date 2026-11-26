@@ -4,6 +4,7 @@ const { loadAppointmentOrFail, loadMissionOrFail } = require("../appointment/loo
 const { assertMissionOffersCategory, missionDurationFor } = require("../appointment/slotService");
 const { commitResidentReschedule } = require("./rescheduleCommit");
 const { buildRescheduleNotifications } = require("./rescheduleNotice");
+const { emailRescheduled } = require("./changeEmail");
 const { isWeeklyService, residentPicksTime } = require("../../config/consultationCategories");
 const { rescheduleRegularByResident } = require("../regularSchedule/reschedule");
 const { rescheduleWeeklyByResident } = require("../immunization/weeklyReschedule");
@@ -103,6 +104,7 @@ const rescheduleAppointmentByResident = async ({
     buildRescheduleNotifications({ appointment: updated, serviceLabel, labels, staffId }),
     "resident-reschedule"
   );
+  void emailRescheduled({ appointmentId: appointment._id, previousSlotStart, actorId: residentId });
 
   logAction({
     req,

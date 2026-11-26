@@ -19,7 +19,8 @@ const { todayManila } = require("../../services/immunization/calendar");
 
 const MON_FRI = [1, 2, 3, 4, 5];
 const AUTO = "auto_immunization";
-const at = (day, time = "07:00") => new Date(`${day}T${time}:00+08:00`);
+// 09:00 by default: inside the session, when a visit whose doses are all recorded may close (2026-11-26).
+const at = (day, time = "09:00") => new Date(`${day}T${time}:00+08:00`);
 const ALL_KEYS = ["bcg-1", "hepb-1", "penta-1", "opv-1", "pcv-1", "penta-2", "opv-2", "pcv-2", "penta-3", "opv-3", "pcv-3", "ipv-1", "ipv-2", "mmr-1", "mmr-2"];
 
 (async () => {

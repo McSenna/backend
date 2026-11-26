@@ -55,4 +55,4 @@ const administrationFields = async (user,baby,vaccine,body,saved = null) => {
     ? {...common,administeredBy:saved.administeredBy,facility:saved.facility}
     : {...common,administeredBy:name,facility:IMMUNIZATION_LOCATION};
 };
-module.exports = {text,calendarInput,administrationFields,draftAdministrationFields};
+module.exports = {text,calendarInput,administrationFields,draftAdministrationFields,signedInClinician};

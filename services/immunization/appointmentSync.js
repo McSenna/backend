@@ -14,6 +14,7 @@ const { planNextVisit, configuredImmunizationDays, isGiven } = require("./nextVi
 const { AUTO_SOURCE, dayOf, findPosition, createAutoVisit, moveAutoVisit, cancelAutoVisit } = require("./autoVisitPlacement");
 const { recordCompletedVisit } = require("./visitRecord");
 const { unverifiedOutcome, recordBookingOutcome } = require("./bookingOutcome");
+const { isVisitCompletionOpen } = require("./completionWindow");
 
 const OPEN = ["confirmed", "rescheduled", "processing"];
 
@@ -61,6 +62,9 @@ const settleVisit = async (row, ctx) => {
   }
   if (givenHere.length) {
     row.immunizationDoseKeys = ordered(schedule, givenHere);
+    // Outside the session the visit waits with its recorded doses; the first pass inside
+    // it closes the visit and books the next one (kape, 2026-11-26).
+    if (!isVisitCompletionOpen(now, { weekdays: ctx.immunizationDays })) return row;
     const providerId = actorId ?? lastRecorder(records);
     await recordCompletedVisit({ appointment: row, babyId: ctx.baby._id, providerId, now, note: "Every dose for this visit was recorded", session });
     return null;
@@ -92,9 +96,11 @@ const parentDeclined = async (ctx, doseKeys) => {
   }).session(ctx.session);
 };
 
+// A visit whose doses are all recorded but that waits for the session to close is awaiting completion.
 const summarize = (row, ctx) => {
   const remaining = row.immunizationDoseKeys.filter((key) => !ctx.given.has(key));
-  return { state: "scheduled", appointment: { _id: String(row._id), date: dayOf(row), slotStart: row.slotStart, doses: remaining.map((key) => doseLabel(ctx.schedule, key)) } };
+  const appointment = { _id: String(row._id), date: dayOf(row), slotStart: row.slotStart, doses: remaining.map((key) => doseLabel(ctx.schedule, key)) };
+  return { state: remaining.length ? "scheduled" : "awaiting_completion", appointment };
 };
 
 const bookNextVisit = async (babyId, { session, now, actorId = null, immunizationDays = configuredImmunizationDays() }) => {

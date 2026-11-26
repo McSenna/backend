@@ -6,6 +6,7 @@ const { conflict, notFound } = require("../../utils/AppError");
 const { ERROR_CODES } = require("../../utils/errorCodes");
 const { withBookingDayLock } = require("../appointment/dayLock");
 const { buildRescheduleNotifications } = require("../residentAppointment/rescheduleNotice");
+const { emailRescheduled } = require("../residentAppointment/changeEmail");
 const {
   RESCHEDULABLE_STATUSES,
   assertOwnership,
@@ -77,6 +78,7 @@ const rescheduleWeeklyByResident = async ({ req, appointment, residentId, actorR
   const serviceLabel = serviceLabelOf(categoryKey);
   const labels = formatSlotLabels(updated.slotStart);
   await notify(buildRescheduleNotifications({ appointment: updated, serviceLabel, labels, staffId }), "resident-reschedule");
+  void emailRescheduled({ appointmentId: updated._id, previousSlotStart, actorId: residentId });
 
   logAction({
     req,

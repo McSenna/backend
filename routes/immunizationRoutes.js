@@ -19,6 +19,7 @@ post('/babies',write,async (req,res) => {
   res.status(result.created ? 201 : 200).json({baby:result.baby});
 });
 post('/babies/rename',write,async (req,res) => res.json({baby:await registry.renameBaby(req.user,req.body)}));
+post('/babies/sex',write,async (req,res) => res.json({baby:await registry.setBabySex(req.user,req.body)}));
 post('/checklist',read,async (req,res) => res.json(await getChecklist(req.user,req.body)));
 post('/drafts',write,async (req,res) => {
   await require('../services/immunization/draftRecords').saveDraft(req.user,req.body);
@@ -34,10 +35,19 @@ post('/follow-up',write,async (req,res) => {
   res.json({success:true,nextAppointment:await clinical.saveFollowUp(req.user,req.body)});
 });
 post('/visits/doses',read,async (req,res) => res.json(await require('../services/immunization/visitLedger').getVisitLedger(req.user,req.body)));
+// The midwife's guided visit screen: load one visit by appointment, then save it in one transaction.
+post('/visits/context',write,async (req,res) => res.json(await require('../services/immunization/visitContext').getVisitContext(req.user,req.body)));
+post('/visits/record',write,async (req,res) => {
+  const result = await require('../services/immunization/visitRecording').recordImmunizationVisit(req.user,req.body);
+  res.json({success:true,...result});
+});
 post('/visits/complete',write,async (req,res) => {
   const result = await require('../services/immunization/visitCompletion').completeImmunizationVisit(req.user,req.body);
   res.json({success:true,...result});
 });
+// The midwife's immunization record: load it by baby id, then save one audited edit in one transaction.
+post('/records/view',write,async (req,res) => res.json(await require('../services/immunization/recordEditView').getRecordView(req.user,req.body)));
+post('/records/edit',write,async (req,res) => res.json({success:true,record:await require('../services/immunization/recordEdit').saveRecordEdit(req.user,req.body)}));
 post('/preferences',[auth,roleCheck(['resident'])],async (req,res) => {
   if (typeof req.body.enabled !== 'boolean') throw badRequest('Specify whether reminders are enabled.');
   await User.updateOne({_id:req.user.userId},{$set:{immunizationRemindersEnabled:req.body.enabled},$inc:{immunizationReminderFence:1}});

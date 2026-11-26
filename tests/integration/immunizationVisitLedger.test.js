@@ -5,6 +5,10 @@ const assert = require('node:assert/strict');
 const mongoose = require('mongoose');
 const h = require('./helpers/medicalRecordHarness');
 
+// These checks are about the ledger, not the Thursday session window (immunizationVisitRules
+// covers that), so the window reads a Thursday-morning clock here.
+require('../../services/immunization/completionWindow').clock.now = () => new Date('2026-11-26T09:00:00+08:00');
+
 const call = (path,user,body) => h.request(`/immunization${path}`,{method:'POST',headers:user.role === 'resident' ? h.asResident(user) : h.as(user),body});
 const ok = (result,label) => assert.ok(result.status < 300,`${label}: ${result.status} ${JSON.stringify(result.body).slice(0,200)}`);
 const DRAFT_REACTION = 'MARKER-DRAFT-REACTION';

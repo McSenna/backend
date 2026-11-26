@@ -74,7 +74,6 @@ console.log = (...args) => {
   realLog(...args);
 };
 
-const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(512, 0x20)]);
 const registration = (email, emailVerificationToken) => ({
   firstName: "Test",
   middleName: "Email",
@@ -93,10 +92,6 @@ const registration = (email, emailVerificationToken) => ({
     cityMunicipality: process.env.RESIDENT_CITY_MUNICIPALITY || "Legazpi City",
     province: process.env.RESIDENT_PROVINCE || "Albay",
   },
-  idType: "philsys",
-  idNumber: "1234-5678-9012-3456",
-  idFileName: "philsys_front.jpg",
-  idDocument: `data:image/jpeg;base64,${JPEG.toString("base64")}`,
   emailVerificationToken,
 });
 

@@ -9,7 +9,6 @@ const { normalizeProfilePhoto } = require("../../utils/profilePhoto");
 const { badRequest, conflict } = require("../../utils/AppError");
 const { ERROR_CODES } = require("../../utils/errorCodes");
 const { resolveRegistrationProfile } = require("./registrationProfile");
-const { prepareGovernmentId } = require("./governmentIdService");
 const { consumeEmailVerification } = require("./emailVerificationConfirm");
 const { createResidentAccount } = require("./registrationDecision");
 const { runMasterListCheck } = require("../masterList/masterListMatcher");
@@ -75,7 +74,8 @@ const submitResidentRegistration = async (body) => {
     verificationToken: body?.emailVerificationToken,
   });
 
-  const governmentId = await prepareGovernmentId(body);
+  // Registration no longer asks for a government ID. Older app builds may
+  // still send one; it is ignored and never stored (data minimisation).
   const initialCheck = await runMasterListCheck({
     profile,
     dateOfBirthInput: body?.dateOfBirth || body?.birthdate,
@@ -90,7 +90,6 @@ const submitResidentRegistration = async (body) => {
 
   const verification = await ResidentVerification.create({
     user: user._id,
-    ...governmentId,
     ...decision.verificationFields,
     masterListCheck,
   });
@@ -101,7 +100,6 @@ const submitResidentRegistration = async (body) => {
   return {
     user,
     verification,
-    idTypeName: governmentId.idTypeName,
     verified: decision.verified,
     masterListOutcome: masterListCheck.outcome,
   };

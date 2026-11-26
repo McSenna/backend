@@ -103,6 +103,7 @@ const appointmentCase = (name, subject, extraDetails, contains) => ({
 });
 SENDERS.sendAppointmentConfirmationEmail = appointmentCase("sendAppointmentConfirmationEmail", "MaslogCare – Your Appointment is Confirmed", {}, ["confirmed", "10 minutes early"]);
 SENDERS.sendAppointmentRescheduledEmail = appointmentCase("sendAppointmentRescheduledEmail", "MaslogCare – Appointment Rescheduled", {}, ["rescheduled"]);
+SENDERS.sendAppointmentCancelledEmail = appointmentCase("sendAppointmentCancelledEmail", "MaslogCare – Appointment Cancelled", { cancelReason: "Schedule conflict" }, ["appointment has been cancelled", "Reason: Schedule conflict", "book a new appointment"]);
 SENDERS.sendAppointmentDeclinedEmail = appointmentCase("sendAppointmentDeclinedEmail", "MaslogCare – Appointment Update", { declineReason: "Slot closed" }, ["declined", "Reason: Slot closed"]);
 SENDERS.sendAppointmentReminderEmail = appointmentCase("sendAppointmentReminderEmail", "MaslogCare – Reminder: Appointment Tomorrow", {}, ["tomorrow", "10 minutes early"]);
 
@@ -297,6 +298,39 @@ const tests = {
     assert.match(textContent, /Your MaslogCare appointment request has been declined/);
     assert.match(textContent, /Doctor: Medical mission team/);
     assert.doesNotMatch(textContent, /undefined|null|Location:|Reason:/);
+  },
+
+  "a request cancelled before it had a time names no date, worker or place": async () => {
+    configure();
+    accept();
+    await mailer.sendAppointmentCancelledEmail(TO, "Test Resident", { appointmentType: "Consultation" });
+    const { textContent } = calls[0].body;
+    assert.match(textContent, /Your Consultation appointment request has been cancelled\./);
+    assert.match(textContent, /Appointment type: Consultation/);
+    assert.doesNotMatch(textContent, /Date:|Time:|Doctor:|Location:|Reason:|undefined|null/);
+  },
+
+  "a reschedule names the time it moved from": async () => {
+    configure();
+    accept();
+    await mailer.sendAppointmentRescheduledEmail(TO, "Test Resident", { ...VISIT, previousSlot: "Mon, Jan 4, 2027 at 8:30 AM" });
+    assert.match(calls[0].body.textContent, /Time: 9:00 AM\nPrevious schedule: Mon, Jan 4, 2027 at 8:30 AM\n/);
+  },
+
+  "only the account holder's own change asks them to report it if it was not them": async () => {
+    configure();
+    accept();
+    const NOT_YOU = /Did not make this change\? Contact the Barangay Maslog health center/;
+    await mailer.sendAppointmentCancelledEmail(TO, "Test Resident", { ...VISIT, changedByResident: true });
+    await mailer.sendAppointmentRescheduledEmail(TO, "Test Resident", { ...VISIT, changedByResident: true });
+    await mailer.sendAppointmentCancelledEmail(TO, "Test Resident", { ...VISIT, changedByResident: false });
+    await mailer.sendAppointmentRescheduledEmail(TO, "Test Resident", VISIT);
+    const texts = calls.map((call) => call.body.textContent);
+    assert.match(texts[0], NOT_YOU);
+    assert.match(texts[1], NOT_YOU);
+    assert.doesNotMatch(texts[2], NOT_YOU);
+    assert.doesNotMatch(texts[3], NOT_YOU, "a staff reschedule keeps its wording");
+    assert.doesNotMatch(texts.join("\n"), /changedByResident|true|false/);
   },
 
   "uses the patient's name when the visit is for someone else": async () => {

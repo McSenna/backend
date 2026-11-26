@@ -63,16 +63,19 @@ async function masterWritesLeaveAccountsAlone(admin, linked) {
   check("an ID is generated when none is given", /^MSL-[0-9A-F]{8}$/.test(created.body.record?.masterResidentId ?? ""));
   check("a new record has no account", created.body.record?.linkedAccount === false);
 
-  const duplicate = await request(BASE, {
-    method: "POST", headers: asAdmin(admin),
-    body: officialRow({ firstName: " SEPA ", middleName: null }),
-  });
+  const lookAlike = officialRow({ firstName: " SEPA ", middleName: null });
+  const unconfirmed = await request(BASE, { method: "POST", headers: asAdmin(admin), body: lookAlike });
+  check("a look-alike waits for the admin to confirm", unconfirmed.status === 409 && unconfirmed.body.code === "POSSIBLE_DUPLICATE", json(unconfirmed));
+
+  // Once the admin confirms a look-alike, the identity index decides what is a true copy.
+  const confirmed = (body) => ({ ...body, allowDuplicate: true });
+  const duplicate = await request(BASE, { method: "POST", headers: asAdmin(admin), body: confirmed(lookAlike) });
   // A missing middle name is meaningfully different from Sample.
   check("a different optional name remains allowed", duplicate.status === 201, json(duplicate));
-  const repeated = await request(BASE, { method: "POST", headers: asAdmin(admin), body: officialRow() });
+  const repeated = await request(BASE, { method: "POST", headers: asAdmin(admin), body: confirmed(officialRow()) });
   check("duplicate Add returns safe field errors", repeated.status === 409 && repeated.body.code === "DUPLICATE_RESOURCE" && Boolean(repeated.body.fieldErrors?.address), json(repeated));
   check("duplicate response contains no resident details or comparison key", !json(repeated).includes("Sepa") && !json(repeated).includes("identityKey"));
-  const corrected = await request(BASE, { method: "POST", headers: asAdmin(admin), body: officialRow({ address: "002 Test Street" }) });
+  const corrected = await request(BASE, { method: "POST", headers: asAdmin(admin), body: confirmed(officialRow({ address: "002 Test Street" })) });
   check("correcting an address permits resubmission", corrected.status === 201, json(corrected));
 
   const invalid = await request(BASE, {

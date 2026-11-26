@@ -5,16 +5,21 @@ const Baby = require("../../models/Baby");
 const MedicalRecord = require("../../models/MedicalRecord");
 const { pushStatusHistory } = require("../../models/Appointment");
 
-const recordCompletedVisit = async ({ appointment, babyId, providerId, now = new Date(), note, session }) => {
+// `details` comes from the visit screen (2026-11-26): the record id the stock movements already
+// point to, the readings and skipped doses in serviceDetails, staff notes and the vaccines given.
+const recordCompletedVisit = async ({ appointment, babyId, providerId, now = new Date(), note, session, details = {} }) => {
   const [record] = await MedicalRecord.create(
     [{
+      ...(details.recordId ? { _id: details.recordId } : {}),
       resident: appointment.resident,
       appointment: appointment._id,
       provider: providerId,
       providerRole: "midwife",
       serviceType: "immunization",
       assessment: "Immunization visit documented in the baby checklist.",
-      serviceDetails: { ledgerSummary: true },
+      serviceDetails: { ...(details.serviceDetails ?? {}), ledgerSummary: true },
+      notes: details.notes ?? "",
+      itemsGiven: details.itemsGiven ?? [],
       completedAt: now,
       appointmentDate: appointment.slotStart,
     }],

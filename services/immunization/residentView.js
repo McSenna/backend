@@ -14,7 +14,7 @@ const CLINICAL_FIELDS = [...COMMON_DOSE_FIELDS, 'administeredOn', 'administeredA
 // `reason` holds a follow-up reason here. On an administered dose it holds an
 // internal correction reason, which is why the clinical list leaves it out.
 const FOLLOW_UP_FIELDS = [...COMMON_DOSE_FIELDS, 'followUpOn', 'reason'];
-const BABY_FIELDS = ['_id', 'name', 'temporaryName', 'dateOfBirth', 'age', 'motherMasterResidentId', 'scheduleVersion'];
+const BABY_FIELDS = ['_id', 'name', 'temporaryName', 'dateOfBirth', 'sex', 'age', 'motherMasterResidentId', 'scheduleVersion'];
 const SCHEDULE_FIELDS = ['version', 'title', 'source', 'effectiveOn', 'activationStatus', 'dueWindowDays', 'slots', 'vaccines'];
 
 const isVoidMarker = (record) => record?.state === 'void' && !record.followUpOn;

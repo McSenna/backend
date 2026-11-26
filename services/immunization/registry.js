@@ -9,6 +9,14 @@ const { todayManila, requireDate } = require('./calendar');
 const { INITIAL_SCHEDULE } = require('./scheduleDefinition');
 const { text } = require('./validation');
 const { forResidentBaby } = require('./residentView');
+const { BABY_SEXES } = require('../../models/Baby');
+
+// Optional at registration so older app builds still save; when sent it must be one of the two.
+const babySex = (value, required = false) => {
+  if ((value === undefined || value === null || value === '') && !required) return undefined;
+  if (!BABY_SEXES.includes(value)) throw badRequest('Choose the baby\'s sex: female or male.');
+  return value;
+};
 // Short names and minimum intervals were added to the seed on 2026-11-25. Copy them onto a
 // seed saved earlier, but only while it awaits clinical verification: an active definition never changes.
 const backfillSeedDetails = () => {
@@ -57,7 +65,8 @@ const createBaby = async (user, body) => {
   const active = await VaccineSchedule.findOne({activationStatus:'active',effectiveOn:{$lte:todayManila()}}).sort({effectiveOn:-1,version:-1}).lean();
   const id = new mongoose.Types.ObjectId();
   const name = text(body.name,'Baby name',120);
-  const values = {_id:id,motherMasterResidentId:mother.masterResidentId,dateOfBirth,requestKey,name:name || `Temporary newborn ${String(id).slice(-8).toUpperCase()}`,temporaryName:!name,createdBy:user.userId,scheduleVersion:active?.version || schedule.version,birthRecordId:text(body.birthRecordId,'Birth record reference',120)};
+  const sex = babySex(body.sex);
+  const values = {_id:id,motherMasterResidentId:mother.masterResidentId,dateOfBirth,...(sex ? {sex} : {}),requestKey,name:name || `Temporary newborn ${String(id).slice(-8).toUpperCase()}`,temporaryName:!name,createdBy:user.userId,scheduleVersion:active?.version || schedule.version,birthRecordId:text(body.birthRecordId,'Birth record reference',120)};
   try {return {baby:presentBaby((await Baby.create(values)).toObject()),created:true};}
   catch (error) {
     if (error.code !== 11000) throw error;
@@ -74,4 +83,14 @@ const renameBaby = async (user, body) => {
   if (!updated) throw conflict('This baby was updated. Reload before saving the name.');
   return presentBaby(updated);
 };
-module.exports = {searchMothers,listBabies,createBaby,renameBaby,ensureInitialSchedule};
+// Records or corrects the baby's sex. The earlier value goes into sexHistory with who changed it.
+const setBabySex = async (user, body) => {
+  assertMidwife(user);
+  const {baby} = await loadContext(user,body);
+  const sex = babySex(body.sex,true);
+  if (baby.sex === sex) return presentBaby(baby);
+  const updated = await Baby.findOneAndUpdate({_id:baby._id,revision:baby.revision},{$set:{sex},$inc:{revision:1},$push:{sexHistory:{sex:baby.sex ?? null,actor:user.userId,at:new Date()}}},{returnDocument:'after'}).lean();
+  if (!updated) throw conflict('This baby was updated. Reload before saving the sex.');
+  return presentBaby(updated);
+};
+module.exports = {searchMothers,listBabies,createBaby,renameBaby,setBabySex,ensureInitialSchedule};
