@@ -1,5 +1,6 @@
 "use strict";
 
+const logger = require("../../utils/logger");
 const User = require("../../models/User");
 const PasswordReset = require("../../models/PasswordReset");
 const { generateOTP } = require("../../utils/otpGenerator");
@@ -25,7 +26,12 @@ const issueResetCode = async (email, req, { requireDelivery = false } = {}) => {
   const user = await User.findOne({ email })
     .select("_id fullname email role verified status")
     .lean();
-  if (!user) return;
+  if (!user) {
+    // The response stays neutral, so this line is the only sign the request found
+    // no account. The address is left out because it would reveal who is registered.
+    logger.info("Password reset requested: no account matches the address", { route: "auth" });
+    return;
+  }
 
   assertCooldownElapsed(await PasswordReset.findOne({ email }));
 
