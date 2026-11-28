@@ -11,6 +11,9 @@ const { evaluateStockAlerts, getItemOrThrow } = require("../../services/inventor
 const { serializeItem } = require("./inventory.serializers");
 const { assertCan } = require("./inventory.access");
 const { readItemPayload } = require("./itemPayload");
+const { stockedBatchFields } = require("./itemBatches");
+const { isDeletable, VACCINE_DELETE_MESSAGE } = require("../../services/inventory/itemDeletion");
+const { readLotRenames, saveItemAndLots } = require("../../services/inventory/lotRenameService");
 
 const assertSupplierExists = async (supplierId) => {
   if (!supplierId) return;
@@ -88,21 +91,22 @@ const updateInventoryItem = asyncHandler(async (req, res) => {
 
   const { payload, errors } = readItemPayload(req.body, { partial: true });
   if (errors.length) throw badRequest(errors.join(". "));
+  const lotRenames = readLotRenames(req.body.lots);
 
   await assertSupplierExists(payload.supplier);
 
   const before = auditFields(item);
 
   Object.assign(item, payload, { updatedBy: req.user.userId });
-  await item.save();
+  const lotChanges = await saveItemAndLots(item, lotRenames);
 
   await createSystemLog({
     req,
     action: "INVENTORY_ITEM_UPDATED",
     resource: "InventoryItem",
     resourceId: String(item._id),
-    description: `Updated inventory item "${item.name}"`,
-    metadata: { before, after: auditFields(item) },
+    description: `Updated inventory item "${item.name}"${lotChanges.length ? ` and renamed ${lotChanges.length} lot(s)` : ""}`,
+    metadata: { before, after: auditFields(item), ...(lotChanges.length ? { lots: lotChanges } : {}) },
   });
 
   await evaluateStockAlerts(item);
@@ -110,7 +114,7 @@ const updateInventoryItem = asyncHandler(async (req, res) => {
   return res.status(HTTP_STATUS.OK).json({
     success: true,
     message: "Item updated successfully.",
-    item: serializeItem(item.toObject()),
+    item: serializeItem(item.toObject(), await stockedBatchFields(item._id)),
   });
 });
 
@@ -119,6 +123,7 @@ const deactivateInventoryItem = asyncHandler(async (req, res) => {
 
   const itemId = assertValidObjectId(req.params.id, "inventory item");
   const item = await getItemOrThrow(itemId);
+  if (!isDeletable(item)) throw conflict(VACCINE_DELETE_MESSAGE);
 
   item.isActive = false;
   item.updatedBy = req.user.userId;
@@ -135,7 +140,7 @@ const deactivateInventoryItem = asyncHandler(async (req, res) => {
 
   return res.status(HTTP_STATUS.OK).json({
     success: true,
-    message: "Item deactivated successfully.",
+    message: "Item deleted.",
     item: serializeItem(item.toObject()),
   });
 });

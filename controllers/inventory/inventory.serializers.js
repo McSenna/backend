@@ -2,6 +2,7 @@
 
 const { computeExpiryStatus, computeStockStatus, daysUntil } = require("../../services/inventoryService");
 const { SYSTEM_ACTOR_NAME } = require("../../config/inventoryMovements");
+const { isDeletable } = require("../../services/inventory/itemDeletion");
 
 function serializeItem(item, extras = {}) {
   const stockStatus = computeStockStatus(item.currentStock, item.reorderLevel);
@@ -26,6 +27,8 @@ function serializeItem(item, extras = {}) {
     nearestExpiry: item.nearestExpiry || null,
     lastRestockedAt: item.lastRestockedAt || null,
     isActive: item.isActive !== false,
+    // Vaccines cannot be deleted; the app hides Delete for them and the API refuses it anyway.
+    deletable: isDeletable(item),
     stockStatus,
     expiryStatus,
     daysUntilExpiry: daysUntil(item.nearestExpiry),

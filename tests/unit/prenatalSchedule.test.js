@@ -80,7 +80,8 @@ check("a start that would run past closing is refused", pick(PRENATAL, WED, at(W
 check("a start in the lunch break is refused", pick(PRENATAL, WED, at(WED, "12:00").toISOString())?.statusCode === 400);
 check("an off-grid start is refused", pick(PRENATAL, WED, at(WED, "08:10").toISOString())?.statusCode === 400);
 check("Saturday is mornings only", positionStarts(PRENATAL, dayStartOf(SAT)).every((d) => d.getHours() < 12));
-check("Sunday stays closed with the general message", /Mondays/.test(pick(PRENATAL, "2026-11-15", at("2026-11-15", "09:00").toISOString())?.message ?? ""));
+check("Sunday is open for prenatal in the 8:00 AM to 12:00 PM window", pick(PRENATAL, "2026-11-15", at("2026-11-15", "09:00").toISOString()) === null);
+check("Sunday prenatal offers 12 twenty-minute slots", positionStarts(PRENATAL, dayStartOf("2026-11-15")).length === 12);
 const full = describeDay({
   categoryKey: PRENATAL,
   dayStart: dayStartOf(WED),

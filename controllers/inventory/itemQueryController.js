@@ -1,14 +1,14 @@
 "use strict";
 
 const InventoryItem = require("../../models/InventoryItem");
-const InventoryBatch = require("../../models/InventoryBatch");
 const asyncHandler = require("../../utils/asyncHandler");
 const { assertValidObjectId } = require("../../utils/objectId");
 const { notFound } = require("../../utils/AppError");
 const { HTTP_STATUS } = require("../../utils/errorCodes");
 const { permissionsFor } = require("../../config/inventoryPermissions");
 const { expireLapsedBatches, recalculateItemStock } = require("../../services/inventoryService");
-const { serializeItem, serializeBatch } = require("./inventory.serializers");
+const { serializeItem } = require("./inventory.serializers");
+const { stockedBatchFields } = require("./itemBatches");
 const { SORT_FIELDS, buildListFilter } = require("./inventory.filters");
 const { assertCan, resolvePaging, pagingMeta } = require("./inventory.access");
 const { loadLeadBatches } = require("../../services/inventory/leadBatches");
@@ -58,21 +58,11 @@ const getInventoryItem = asyncHandler(async (req, res) => {
   const item = await InventoryItem.findById(itemId).populate("supplier", "name type").lean();
   if (!item) throw notFound("Inventory item not found.");
 
-  const batches = await InventoryBatch.find({ item: itemId, quantityRemaining: { $gt: 0 } })
-    .sort({ expiryDate: 1, receivedDate: 1 })
-    .populate("supplier", "name")
-    .lean();
-
-  const lead = batches.find((batch) => batch.status === "active") || batches[0] || null;
-
   return res.status(HTTP_STATUS.OK).json({
     success: true,
     message: "Inventory item loaded successfully.",
     permissions: permissionsFor(req.user.role),
-    item: serializeItem(item, {
-      batchNumber: lead?.batchNumber || "",
-      batches: batches.map(serializeBatch),
-    }),
+    item: serializeItem(item, await stockedBatchFields(itemId)),
   });
 });
 

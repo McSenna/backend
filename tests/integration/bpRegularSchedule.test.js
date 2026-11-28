@@ -62,7 +62,8 @@ const run = async ({ request }, check) => {
   const saturday = (await options(alice, `&date=${SAT}`)).body.day;
   check("Saturday offers 24 slots (half day)", saturday.totalSlots === 24 && saturday.slots.at(-1).time === "11:50");
   const sunday = (await options(alice, `&date=${SUN}`)).body.day;
-  check("Sunday is closed with no slots", sunday.status === "closed" && sunday.slots.length === 0);
+  check("Sunday offers 24 morning slots", sunday.status === "open" && sunday.totalSlots === 24 && sunday.slots.length === 24);
+  check("Sunday slots run 8:00 to 11:50", sunday.slots[0].time === "08:00" && sunday.slots.at(-1).time === "11:50");
   const yesterdayKey = new Date(Date.now() - DAY_MS + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
   check("a past date is listed as past", (await options(alice, `&date=${yesterdayKey}`)).body.day.status === "past");
   const nextMonth = (await options(alice, `&month=${monthOf(upcomingDateKey(1, 6))}`)).body;
@@ -85,7 +86,6 @@ const run = async ({ request }, check) => {
     ["4:00 PM (closing)", bp(MON, "16:00")],
     ["8:05 (off the interval)", bp(MON, "08:05")],
     ["1:00 PM on Saturday", bp(SAT, "13:00")],
-    ["a Sunday", bp(SUN, "09:00")],
     ["a past date", bp(yesterdayKey, "09:00")],
     ["a time on another date", { ...bp(MON, "09:00"), slotStart: iso(localAt(TUE, "09:00")) }],
     ["no date", { ...bp(MON, "09:30"), appointmentDate: undefined }],
@@ -131,8 +131,8 @@ const run = async ({ request }, check) => {
   check("reschedule options are the BP calendar", moveOptions.status === 200 && moveOptions.body.scheduling === "regular" && moveOptions.body.day.slots.some((slot) => slot.time === "10:00"));
   const move = (body) => request(`/appointments/${mine}/reschedule`, { method: "PATCH", token: cara.token, body });
   check("moving to a taken slot is refused", (await move({ appointmentDate: TUE, slotStart: iso(localAt(TUE, "11:00")) })).status === 409);
-  check("moving to a Sunday is refused", (await move({ appointmentDate: SUN, slotStart: iso(localAt(SUN, "09:00")) })).status === 400);
-  check("moving onto the same time is refused", (await move({ appointmentDate: TUE, slotStart: iso(localAt(TUE, "10:00")) })).status === 409);
+  check("moving to a Sunday works", (await move({ appointmentDate: SUN, slotStart: iso(localAt(SUN, "09:00")) })).status === 200);
+  check("moving onto the same Sunday time is refused", (await move({ appointmentDate: SUN, slotStart: iso(localAt(SUN, "09:00")) })).status === 409);
   const moved = await move({ appointmentDate: SAT, slotStart: iso(localAt(SAT, "08:30")) });
   check("moving to an open Saturday slot works", moved.status === 200 && moved.body.appointment.status === "rescheduled" && iso(moved.body.appointment.slotStart) === iso(localAt(SAT, "08:30")), `${moved.status} ${moved.body.message}`);
   check("the old slot is free again", (await options(bea, `&date=${TUE}`)).body.day.slots.some((slot) => slot.time === "10:00"));
