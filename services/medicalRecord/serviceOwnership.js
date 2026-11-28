@@ -30,6 +30,13 @@ const assertMayComplete = (user, serviceType) => {
 
 const ownedServiceKeys = (user) => getCategoryKeysForRole(normalizeRole(user));
 
+// Reading is wider than writing (kape, 2026-11-28): the BHW reads records of every
+// service, the doctor and midwife only the services they run (doctor: general
+// checkup and consultation; midwife: prenatal and immunization). Admins read all.
+const READS_EVERY_SERVICE = new Set(["admin", "bhw"]);
+const readableServiceKeys = (user) =>
+  READS_EVERY_SERVICE.has(normalizeRole(user)) ? getCategoryKeysForRole("admin") : ownedServiceKeys(user);
+
 // Encoding a past record follows the same ownership as completing a visit:
 // clinical staff encode only the services they run. Admins retain read access.
 const assertMayEncode = (user, serviceType) => {
@@ -44,4 +51,4 @@ const assertMayEncode = (user, serviceType) => {
   );
 };
 
-module.exports = { normalizeRole, assertMayWriteRecords, assertMayComplete, assertMayEncode, ownedServiceKeys };
+module.exports = { normalizeRole, assertMayWriteRecords, assertMayComplete, assertMayEncode, ownedServiceKeys, readableServiceKeys };

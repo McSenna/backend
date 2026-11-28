@@ -1,15 +1,15 @@
 "use strict";
 
 // Builds the Mongo filter for the Medical Records Masterlist. Every filter is
-// first narrowed to the services the signed-in role owns, so a BHW never sees
-// a prenatal record however the request is shaped.
+// first narrowed to the services the signed-in role may read (serviceOwnership.js),
+// so a doctor never sees a prenatal record however the request is shaped.
 
 const User = require("../../models/User");
 const { ALL_SOURCES, MEDICAL_RECORD_SOURCES } = require("../../config/medicalRecordSources");
 const { idsMatchingSearch } = require("../masterList/medicalIdentityLookup");
 const { parseCalendarDate, utcDayRange } = require("../../utils/calendarDate");
 const { isValidObjectId } = require("../../utils/objectId");
-const { ownedServiceKeys } = require("./serviceOwnership");
+const { readableServiceKeys } = require("./serviceOwnership");
 const { APPOINTMENT_FILTER, linkageFilter } = require("./linkageStatus");
 const { escapeRegex } = require("../../utils/escapeRegex");
 
@@ -18,8 +18,8 @@ const REFERENCE = /^(?:rec-)?([0-9a-f]{8})$/i;
 
 
 const serviceScope = (user, requested) => {
-  const owned = ownedServiceKeys(user);
-  const keys = requested ? owned.filter((key) => key === requested) : owned;
+  const readable = readableServiceKeys(user);
+  const keys = requested ? readable.filter((key) => key === requested) : readable;
   return { serviceType: { $in: keys } };
 };
 

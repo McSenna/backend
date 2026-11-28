@@ -9,6 +9,7 @@ const {
 const {
   loadPendingQueue,
   loadAppointments,
+  loadUpcomingAppointments,
 } = require("../../services/appointment/queueService");
 const {
   loadQueueOverview,
@@ -35,9 +36,11 @@ exports.getPendingAppointments = asyncHandler(async (req, res) => {
 
 exports.listAppointments = asyncHandler(async (req, res) => {
   const { scopeRole, visibleKeys } = resolveVisibleKeys(req);
-  const { status, missionScheduleId } = req.query;
+  const { status, missionScheduleId, view } = req.query;
 
-  const list = await loadAppointments({ visibleKeys, status, missionScheduleId });
+  const list = view === "upcoming"
+    ? await loadUpcomingAppointments(visibleKeys)
+    : await loadAppointments({ visibleKeys, status, missionScheduleId });
 
   return res.json({
     success: true,

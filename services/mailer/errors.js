@@ -83,6 +83,14 @@ function classifyBrevoResponse(status, body, headers) {
   );
 }
 
+// Brevo's own text is the only thing that tells "Key not found" apart from
+// "unrecognised IP address", so it is logged, but it can quote the recipient,
+// so addresses are removed and the length is capped first.
+function describeBrevoRefusal(body) {
+  const text = String(body?.message || "").replace(/[^\s@]+@[^\s@]+/g, "[email]");
+  return text.length > 200 ? `${text.slice(0, 200)}...` : text;
+}
+
 function classifyBrevoFailure(err) {
   const timedOut = err?.name === "TimeoutError" || err?.name === "AbortError";
   const reason = timedOut ? "timed out" : err?.cause?.code || err?.name || "network failure";
@@ -100,4 +108,5 @@ module.exports = {
   EmailServiceError,
   classifyBrevoResponse,
   classifyBrevoFailure,
+  describeBrevoRefusal,
 };

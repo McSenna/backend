@@ -2,7 +2,13 @@
 
 const logger = require("../../utils/logger");
 const { getMailConfig, maskEmail, hasCredentials, isEmailEnabled } = require("./config");
-const { EmailServiceError, EmailErrorCode, classifyBrevoResponse, classifyBrevoFailure } = require("./errors");
+const {
+  EmailServiceError,
+  EmailErrorCode,
+  classifyBrevoResponse,
+  classifyBrevoFailure,
+  describeBrevoRefusal,
+} = require("./errors");
 
 const BREVO_SEND_URL = "https://api.brevo.com/v3/smtp/email";
 const REQUEST_TIMEOUT_MS = 10000;
@@ -57,7 +63,12 @@ async function sendMail({ to, subject, text }) {
 
   if (!response.ok) {
     const refusal = classifyBrevoResponse(response.status, body, response.headers);
-    logger.error("Email send failed", { to: maskedTo, code: refusal.code, reason: refusal.message });
+    logger.error("Email send failed", {
+      to: maskedTo,
+      code: refusal.code,
+      reason: refusal.message,
+      providerMessage: describeBrevoRefusal(body),
+    });
     throw refusal;
   }
 

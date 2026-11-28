@@ -8,7 +8,7 @@ const { forbidden, notFound } = require("../../utils/AppError");
 const { ERROR_CODES } = require("../../utils/errorCodes");
 const { buildMasterlistFilter, serviceScope } = require("./masterlistQuery");
 const { LINKAGE, linkageFor, linkageFilter } = require("./linkageStatus");
-const { ownedServiceKeys } = require("./serviceOwnership");
+const { ownedServiceKeys, readableServiceKeys } = require("./serviceOwnership");
 const { toMasterlistRow, toMasterlistDetail } = require("./masterlistPresenter");
 
 const ROW_FIELDS = "source serviceType completedAt providerName providerRole provider resident masterResidentId createdBy createdAt updatedAt recordStatus workflowStatus immunizationProgress immunizationBabyId";
@@ -88,11 +88,14 @@ const masterlistSummary = async (user) => {
     linked: linkedCount,
     pendingReview: pendingCount,
     unlinked: unlinkedCount,
+    // `services` are the ones this role may add records for; `readableServices` the ones it may view.
     services: ownedServiceKeys(user),
+    readableServices: readableServiceKeys(user),
   };
 };
 
-const loadScopedRecord = async (user, id) => {
+// Reads use the readable services; an edit passes ownedServiceKeys so it never widens with them.
+const loadScopedRecord = async (user, id, allowedKeys = readableServiceKeys) => {
   const recordId = assertValidObjectId(id, "medical record");
   const record = await MedicalRecord.findById(recordId)
     .populate("immunizationBabyId", "name dateOfBirth")
@@ -103,7 +106,7 @@ const loadScopedRecord = async (user, id) => {
     .populate("revisions.editedBy", PERSON_FIELDS)
     .lean();
   if (!record) throw notFound("Medical record not found.", ERROR_CODES.NOT_FOUND);
-  if (!ownedServiceKeys(user).includes(record.serviceType)) {
+  if (!allowedKeys(user).includes(record.serviceType)) {
     throw forbidden("You do not have permission to access this medical record.");
   }
   return record;

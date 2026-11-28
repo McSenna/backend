@@ -15,6 +15,9 @@ const adminRoom = () => roleRoom("admin");
 /** The admin room plus the role that runs this service (doctor, midwife or bhw). */
 const serviceOwnerRooms = (serviceKey) => [adminRoom(), roleRoom(getQueueRole(serviceKey))];
 
+/** Who reads a service's medical records: its owners, plus the BHW, who reads every service. */
+const recordReaderRooms = (serviceKey) => [...new Set([...serviceOwnerRooms(serviceKey), roleRoom("bhw")])];
+
 const roomsForAccount = ({ userId, role }) => [
   userRoom(userId),
   roleRoom(role),
@@ -28,5 +31,6 @@ module.exports = {
   roleRoom,
   adminRoom,
   serviceOwnerRooms,
+  recordReaderRooms,
   roomsForAccount,
 };

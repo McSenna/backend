@@ -11,16 +11,16 @@ const {
 } = require("../../services/medicalRecord/residentRecordQuery");
 const { forResident } = require("../../services/medicalRecord/residentRecordView");
 const { broadcast } = require("../broadcast");
-const { STAFF_ROOM, roleRoom, serviceOwnerRooms, userRoom } = require("../rooms");
+const { STAFF_ROOM, recordReaderRooms, roleRoom, userRoom } = require("../rooms");
 const { splitChanges } = require("./shared");
 
-// Staff read the masterlist only for the services their role runs (admins: all),
-// exactly as masterlistQuery.serviceScope narrows the REST list.
+// Staff read the masterlist for the services their role may read (BHW and admins:
+// all), exactly as masterlistQuery.serviceScope narrows the REST list.
 const publishStaffRows = async (ids, actionOf) => {
   const records = await masterlistRowQuery({ _id: { $in: ids } }).lean();
   const rows = await presentMasterlistRows(records);
   rows.forEach((row, index) => {
-    broadcast("medicalRecord", actionOf(row._id), row, serviceOwnerRooms(records[index].serviceType));
+    broadcast("medicalRecord", actionOf(row._id), row, recordReaderRooms(records[index].serviceType));
   });
 };
 
@@ -47,7 +47,7 @@ const publish = async (changes) => {
   const tombstones = await MedicalRecord.find({ _id: { $in: liveIds }, deletedAt: { $ne: null } }).withDeleted().lean();
   for (const record of tombstones) {
     const id = String(record._id);
-    broadcast("medicalRecord", "deleted", { id }, serviceOwnerRooms(record.serviceType));
+    broadcast("medicalRecord", "deleted", { id }, recordReaderRooms(record.serviceType));
     const owners = await residentOwnersOf(record);
     broadcast("myMedicalRecord", "deleted", { id }, owners.map(userRoom));
   }

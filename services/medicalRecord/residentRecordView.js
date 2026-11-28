@@ -1,6 +1,7 @@
 "use strict";
 
-const { getCategoryKeysForRole } = require("../../config/consultationCategories");
+const { residentQueueNumber } = require("../immunization/queueNumber");
+const { readableServiceKeys } = require("./serviceOwnership");
 
 /**
  * `notes` is declared in config/medicalRecordFields/sharedFields.js as
@@ -34,7 +35,8 @@ const describeAccess = (record, user) => {
     role,
     isOwner: idOf(record.resident) === userId,
     isAuthor: idOf(record.provider) === userId || (Boolean(record.createdBy) && idOf(record.createdBy) === userId),
-    ownsService: getCategoryKeysForRole(role).includes(record.serviceType),
+    // A staff role that may read this service sees the full staff view, not the resident one.
+    ownsService: readableServiceKeys(user).includes(record.serviceType),
   };
 };
 
@@ -45,10 +47,15 @@ const forResident = (record) => {
 };
 
 /** A resident's appointment row: the linked medical record is populated whole, so it needs the same rule. */
-const appointmentForResident = (row) =>
-  row.medicalRecord && typeof row.medicalRecord === "object"
+// Booked immunization visits carry their place in the Thursday line, the same
+// number the confirmation notice gave.
+const appointmentForResident = (row) => {
+  const view = row.medicalRecord && typeof row.medicalRecord === "object"
     ? { ...row, medicalRecord: forResident(row.medicalRecord) }
-    : row;
+    : { ...row };
+  view.queueNumber = residentQueueNumber(row);
+  return view;
+};
 
 const withoutInternals = (record) => {
   const safe = { ...record };

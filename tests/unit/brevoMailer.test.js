@@ -261,6 +261,21 @@ const tests = {
     }
   },
 
+  "logs Brevo's refusal text so a 401 names its cause": async () => {
+    configure();
+    respondWith(401, {
+      code: "unauthorized",
+      message: "We have detected you are using an unrecognised IP address 203.0.113.9",
+    });
+    capture();
+    try {
+      await failure(send());
+    } finally {
+      release();
+    }
+    assert.match(logged.join("\n"), /unrecognised IP address 203\.0\.113\.9/);
+  },
+
   "skips optional notices quietly without settings, without printing the address": async () => {
     configure({ BREVO_API_KEY: undefined });
     accept();

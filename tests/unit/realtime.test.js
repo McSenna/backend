@@ -5,7 +5,7 @@ const { mergeChange, toChange } = require("../../realtime/changeFeed");
 const { commitLagMs, slowBatchReport } = require("../../realtime/batchTiming");
 const { splitChanges } = require("../../realtime/publishers/shared");
 const { feedRoles } = require("../../realtime/publishers/announcements");
-const { roomsForAccount, serviceOwnerRooms } = require("../../realtime/rooms");
+const { recordReaderRooms, roomsForAccount, serviceOwnerRooms } = require("../../realtime/rooms");
 
 let passed = 0;
 let failed = 0;
@@ -69,6 +69,9 @@ check("a Patients announcement reaches residents only", feedRoles({ audience: "P
 check("staff join the staff room", roomsForAccount({ userId: "1", role: "bhw" }).includes("staff"));
 check("residents do not join the staff room", !roomsForAccount({ userId: "1", role: "resident" }).includes("staff"));
 check("a midwife service goes to admins and midwives", serviceOwnerRooms("prenatal").join() === "role:admin,role:midwife");
+check("a prenatal record also reaches the BHW, who reads every service", recordReaderRooms("prenatal").join() === "role:admin,role:midwife,role:bhw");
+check("a BP record is not sent to the BHW room twice", recordReaderRooms("bp_checking").join() === "role:admin,role:bhw");
+check("a consultation record never reaches the midwife", !recordReaderRooms("consultation").includes("role:midwife"));
 
 console.log(`\nResults: ${passed} passed, ${failed} failed.`);
 process.exit(failed > 0 ? 1 : 0);

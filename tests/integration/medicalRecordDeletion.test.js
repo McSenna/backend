@@ -85,7 +85,7 @@ const input = record => ({recordId:String(record._id),reason:'Duplicate entry co
   try {await require('../../realtime/publishers/medicalRecords').publish([{id:String(program._id),action:'updated',updatedKeys:['deletedAt']}]);}
   finally {setRealtimeServer(null);}
   assert.equal(events.length,2);
-  assert.deepEqual(events[0],{rooms:['role:admin','role:midwife'],event:'medicalRecord:deleted',payload:{id:String(program._id)}});
+  assert.deepEqual(events[0],{rooms:['role:admin','role:midwife','role:bhw'],event:'medicalRecord:deleted',payload:{id:String(program._id)}});
   assert.deepEqual(events[1],{rooms:[`user:${resident._id}`],event:'myMedicalRecord:deleted',payload:{id:String(program._id)}});
   assert.equal(JSON.stringify(await Dose.find({babyId:baby._id}).lean()),doseBefore);
   assert.equal(await Record.findOne({immunizationBabyId:baby._id}),null);

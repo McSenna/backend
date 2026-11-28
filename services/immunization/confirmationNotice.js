@@ -5,21 +5,9 @@ const { BEFORE_YOU_COME } = require("../../config/visitInstructions");
 const { BUSINESS_TIME_ZONE } = require("../../utils/businessCalendar");
 const { confirmedNoticeKey, formatSlotStartForNotification } = require("../appointment/notifications");
 const { visitLabels } = require("../appointment/visitLabels");
-const { positionsOn } = require("./appointmentPlan");
-const { todayManila } = require("./calendar");
+const { queueNumberOf } = require("./queueNumber");
 
 const LOCALE = "en-PH";
-
-/**
- * The visit's place in the Thursday line: positions are handed out first come,
- * first served in 10-minute steps, so the Nth start of the day is number N.
- */
-const queueNumberOf = (slotStart) => {
-  const start = new Date(slotStart);
-  if (Number.isNaN(start.getTime())) return null;
-  const index = positionsOn(todayManila(start)).findIndex((position) => position.getTime() === start.getTime());
-  return index === -1 ? null : index + 1;
-};
 
 const confirmationBody = (appointment) => {
   const start = new Date(appointment.slotStart);

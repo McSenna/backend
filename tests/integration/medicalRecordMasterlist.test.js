@@ -70,7 +70,7 @@ async function validation(staff) {
 }
 
 async function scopeAndSummary(staff) {
-  console.log("\nLists and counts follow service ownership");
+  console.log("\nLists and counts follow who may read each service (BHW and admin: all)");
   const prenatal = await encode(staff.midwife, {
     ...bpRecord({ serviceType: "prenatal", providerRole: "midwife", visitDate: "2024-05-01" }),
     record: { assessment: "Normal visit", serviceDetails: {} },
@@ -79,16 +79,42 @@ async function scopeAndSummary(staff) {
 
   const bhwList = await search(staff.bhw);
   check(
-    "the BHW list holds BP records only",
-    bhwList.status === 200 && bhwList.body.records.every((row) => row.serviceType === "bp_checking"),
+    "the BHW list holds every service",
+    bhwList.status === 200 && bhwList.body.pagination?.total === 3 && bhwList.body.records.some((row) => row.serviceType === "prenatal"),
     json(bhwList)
+  );
+  const midwifeList = await search(staff.midwife);
+  check(
+    "the midwife list holds prenatal and immunization only",
+    midwifeList.status === 200 && midwifeList.body.records.every((row) => ["prenatal", "immunization"].includes(row.serviceType)),
+    json(midwifeList)
+  );
+  const doctorList = await search(staff.doctor);
+  check(
+    "the doctor list holds general checkup and consultation only",
+    doctorList.status === 200 && doctorList.body.records.every((row) => ["general_checkup", "consultation"].includes(row.serviceType)),
+    json(doctorList)
   );
   const adminList = await search(staff.admin);
   check("the admin list holds every service", adminList.body.pagination?.total === 3, json(adminList));
 
   const prenatalId = prenatal.body.detail?._id;
-  const blocked = await request(`/medical-record-masterlist/${prenatalId}`, { headers: as(staff.bhw) });
-  check("the BHW cannot open a prenatal record (403)", blocked.status === 403, `got ${blocked.status}`);
+  const bhwOpen = await request(`/medical-record-masterlist/${prenatalId}`, { headers: as(staff.bhw) });
+  check("the BHW opens a prenatal record", bhwOpen.status === 200, `got ${bhwOpen.status}`);
+  const bhwEdit = await request(`/medical-record-masterlist/${prenatalId}`, {
+    method: "PATCH",
+    body: { ...bpRecord({ serviceType: "prenatal" }), record: { assessment: "Changed", serviceDetails: {} }, reason: "Typo" },
+    headers: as(staff.bhw),
+  });
+  check("the BHW still cannot edit a prenatal record (403)", bhwEdit.status === 403, json(bhwEdit));
+  const blocked = await request(`/medical-record-masterlist/${prenatalId}`, { headers: as(staff.doctor) });
+  check("the doctor cannot open a prenatal record (403)", blocked.status === 403, `got ${blocked.status}`);
+  const bhwSummary = await request("/medical-record-masterlist/summary", { headers: as(staff.bhw) });
+  check(
+    "the BHW summary reads every service but adds BP records only",
+    bhwSummary.body.summary?.readableServices?.length === 5 && bhwSummary.body.summary?.services?.join() === "bp_checking",
+    json(bhwSummary)
+  );
 
   const summary = await request("/medical-record-masterlist/summary", { headers: as(staff.admin) });
   const counts = summary.body.summary ?? {};

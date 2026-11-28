@@ -12,7 +12,7 @@ const { ERROR_CODES } = require("../../utils/errorCodes");
 const { isAppointmentSource } = require("../../config/medicalRecordSources");
 const { readNewRecord, readRecordEdit } = require("./masterlistPayload");
 const { findPossibleDuplicates, possibleDuplicateError } = require("./duplicateCheck");
-const { assertMayEncode, assertMayWriteRecords, normalizeRole } = require("./serviceOwnership");
+const { assertMayEncode, assertMayWriteRecords, normalizeRole, ownedServiceKeys } = require("./serviceOwnership");
 const { canEdit } = require("./masterlistPresenter");
 const { loadScopedRecord } = require("./masterlistReadService");
 
@@ -115,7 +115,7 @@ const changesBetween = (record, fields) => {
 const updateEncodedRecord = async (user, id, body = {}) => {
   assertMayWriteRecords(user);
   const actor = actorOf(user);
-  const scoped = await loadScopedRecord(user, id);
+  const scoped = await loadScopedRecord(user, id, ownedServiceKeys);
   if (isAppointmentSource(scoped.source)) {
     throw conflict("Records from completed appointments cannot be edited here.", ERROR_CODES.CONFLICT);
   }

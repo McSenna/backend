@@ -224,6 +224,16 @@ const at = (day, time = "23:28") => new Date(`${day}T${time}:00+08:00`);
     const doctorOverview = (await h.request("/appointments/overview", { token: doctorToken })).body;
     assert.equal(doctorOverview.immunizationBooking, null);
 
+    // 9. The queue page's Upcoming tab: booked visits after today, soonest first, matching the
+    // overview's upcoming count. Pending requests and past or cancelled rows stay out.
+    await Appointment.collection.insertMany([row(14, "rescheduled"), row(3, "pending")]);
+    const upcoming = (await h.request("/appointments?view=upcoming", { token: midwifeToken })).body.appointments;
+    assert.deepEqual(upcoming.map((visit) => visit.status), ["confirmed", "rescheduled"], "soonest first, booked only");
+    const recounted = (await h.request("/appointments/overview", { token: midwifeToken })).body;
+    assert.equal(recounted.stats.upcoming, upcoming.length, "the tab count matches its rows");
+    const doctorUpcoming = (await h.request("/appointments?view=upcoming", { token: doctorToken })).body.appointments;
+    assert.equal(doctorUpcoming.length, 0, "the doctor's scope has no immunization visits");
+
     console.log("Immunization booking outcomes, recovery and reconciliation passed");
   } catch (error) {
     console.error(error);

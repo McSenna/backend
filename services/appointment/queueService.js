@@ -3,7 +3,8 @@
 const mongoose = require("mongoose");
 const Appointment = require("../../models/Appointment");
 const { tagPendingAppointments, byPriorityThenCreated } = require("../triage/triagePriority");
-const { queueFilter } = require("../queueScope");
+const { BOOKED_STATUSES, queueFilter } = require("../queueScope");
+const { todayBounds } = require("../../utils/dateWindow");
 const { withQueueDetails } = require("../doctorQueue/queueStatus");
 
 const RESIDENT_QUEUE_FIELDS = "fullname email dateOfBirth gender phone";
@@ -24,6 +25,22 @@ const staffAppointmentQuery = (filter) =>
     .populate("resident", RESIDENT_QUEUE_FIELDS)
     .populate("missionSchedule", "date");
 
+// Far above any real horizon (immunization books 8 weeks of 24 positions), so the list
+// matches the overview's upcoming count while a runaway query still stays bounded.
+const UPCOMING_LIMIT = 500;
+
+// Booked visits after today, soonest first: the same rule as the overview's
+// `stats.upcoming`, so the tab's count and its rows agree.
+const loadUpcomingAppointments = (visibleKeys) =>
+  staffAppointmentQuery({
+    ...queueFilter(visibleKeys),
+    status: { $in: BOOKED_STATUSES },
+    slotStart: { $gte: todayBounds().end },
+  })
+    .sort({ slotStart: 1 })
+    .limit(UPCOMING_LIMIT)
+    .lean();
+
 const loadAppointments = async ({ visibleKeys, status, missionScheduleId }) => {
   const filter = { ...queueFilter(visibleKeys) };
   if (status) filter.status = status;
@@ -40,4 +57,4 @@ const loadAppointments = async ({ visibleKeys, status, missionScheduleId }) => {
   return withQueueDetails(rows.sort(byPriorityThenCreated));
 };
 
-module.exports = { loadPendingQueue, loadAppointments, staffAppointmentQuery };
+module.exports = { loadPendingQueue, loadAppointments, loadUpcomingAppointments, staffAppointmentQuery };
