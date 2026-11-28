@@ -1,5 +1,10 @@
 "use strict";
 
+const { immunizationWeekday, WEEKDAY_NAMES } = require("./immunizationDay");
+
+// Prenatal runs the health center's working days except the immunization day.
+const PRENATAL_BASE_WEEKDAYS = [1, 2, 3, 4, 5, 6];
+
 const CONSULTATION_CATEGORIES = [
   {
     key: "general_checkup",
@@ -26,11 +31,17 @@ const CONSULTATION_CATEGORIES = [
     // (2026-11-07). The resident picks the date and time, as for BP checking.
     scheduling: "weekly",
     residentPicksTime: true,
-    // Date#getDay() numbering: Monday to Saturday except Thursday, when the
-    // midwife runs immunization. Sunday is closed.
-    serviceWeekdays: [1, 2, 3, 5, 6],
-    closedWeekdayReasons: {
-      4: "Prenatal appointments are unavailable on Thursdays because the midwife is assigned to immunization services. Please choose another available day.",
+    // Date#getDay() numbering: Monday to Saturday except the immunization day
+    // (Thursday by default), when the midwife runs immunization. Sunday is closed.
+    // Getters, so a change of immunization day applies without a restart.
+    get serviceWeekdays() {
+      return PRENATAL_BASE_WEEKDAYS.filter((day) => day !== immunizationWeekday());
+    },
+    get closedWeekdayReasons() {
+      const day = immunizationWeekday();
+      return {
+        [day]: `Prenatal appointments are unavailable on ${WEEKDAY_NAMES[day]}s because the midwife is assigned to immunization services. Please choose another available day.`,
+      };
     },
     // The health center hours BP checking uses, as kape chose on 2026-11-07.
     // 20-minute visits: 08:00 to 11:40, then 13:00 to 15:40; Saturday mornings only.
@@ -48,8 +59,11 @@ const CONSULTATION_CATEGORIES = [
     durationMinutes: 10,
     residentBookable: false,
     queueRole: "midwife",
-    // Date#getDay() numbering: the health center's immunization day is Thursday.
-    serviceWeekdays: [4],
+    // Date#getDay() numbering: the health center's immunization day, an admin
+    // setting that defaults to Thursday (config/immunizationDay.js).
+    get serviceWeekdays() {
+      return [immunizationWeekday()];
+    },
     // A resident's reschedule takes the day's first open slot and queues first.
     rescheduleToFirstSlot: true,
     // Runs on its own weekly schedule, never on a doctor's medical mission. Each

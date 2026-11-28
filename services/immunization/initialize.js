@@ -28,6 +28,8 @@ const initializeImmunization = async () => {
     MedicalRecord.createIndexes(),
   ]);
   await ensureInitialSchedule();
+  // The admin's immunization day, before anything books or reads the weekly calendar.
+  await require("./daySetting").loadImmunizationDay();
   // Older dose ledgers predate the ongoing medical-record summary. Restore only
   // missing derived entries before serving lists; never infer babies from text.
   const summaries =

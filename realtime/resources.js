@@ -23,6 +23,7 @@ const RESOURCES = Object.freeze([
   "notification",
   "systemLog",
   "profile",
+  "immunizationSettings",
 ]);
 
 // created/updated carry the full record, deleted carries { id }. "resync" has

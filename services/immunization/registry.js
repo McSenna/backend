@@ -18,7 +18,8 @@ const babySex = (value, required = false) => {
   return value;
 };
 // Short names and minimum intervals were added to the seed on 2026-11-25. Copy them onto a
-// seed saved earlier, but only while it awaits clinical verification: an active definition never changes.
+// seed saved earlier, but only while it awaits clinical verification and nobody has edited it
+// on the admin screen (an edit bumps `revision`), so a start-up never undoes an admin's change.
 const backfillSeedDetails = () => {
   const $set = {};
   const arrayFilters = INITIAL_SCHEDULE.vaccines.map((vaccine,index) => {
@@ -26,13 +27,17 @@ const backfillSeedDetails = () => {
     if (vaccine.minIntervalDays) $set[`vaccines.$[v${index}].minIntervalDays`] = vaccine.minIntervalDays;
     return {[`v${index}.key`]:vaccine.key};
   });
-  return VaccineSchedule.updateOne({version:INITIAL_SCHEDULE.version,activationStatus:'pending_verification'},{$set},{arrayFilters,timestamps:false});
+  return VaccineSchedule.updateOne({version:INITIAL_SCHEDULE.version,activationStatus:'pending_verification',$or:[{revision:{$exists:false}},{revision:0}]},{$set},{arrayFilters,timestamps:false});
 };
 const ensureInitialSchedule = async () => {
-  try {
-    await VaccineSchedule.findOneAndUpdate({version:INITIAL_SCHEDULE.version},{$setOnInsert:INITIAL_SCHEDULE},{upsert:true});
-  } catch (error) {
-    if (error.code !== 11000) throw error;
+  // Write only when the seed is missing: the upsert also sets updatedAt, and every write wakes
+  // the schedule watchers, so calling this on each read made the admin page reload forever.
+  if (!(await VaccineSchedule.exists({version:INITIAL_SCHEDULE.version}))) {
+    try {
+      await VaccineSchedule.findOneAndUpdate({version:INITIAL_SCHEDULE.version},{$setOnInsert:INITIAL_SCHEDULE},{upsert:true});
+    } catch (error) {
+      if (error.code !== 11000) throw error;
+    }
   }
   await backfillSeedDetails();
   return VaccineSchedule.findOne({version:INITIAL_SCHEDULE.version}).lean();

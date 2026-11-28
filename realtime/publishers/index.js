@@ -15,4 +15,5 @@ module.exports = [
   require("./masterResidents"),
   require("./notifications"),
   require("./systemLogs"),
+  ...require("./immunizationSettings"),
 ];

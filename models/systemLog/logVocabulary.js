@@ -66,6 +66,10 @@ const VALID_ACTIONS = [
 
   "PASSWORD_RESET_REQUESTED",
   "PASSWORD_CHANGED",
+
+  "IMMUNIZATION_DAY_CHANGED",
+  "VACCINE_SCHEDULE_UPDATED",
+  "IMMUNIZATION_SETTINGS_DENIED",
 ];
 
 const VALID_ROLES = ["admin", "doctor", "midwife", "bhw", "resident", "unknown"];

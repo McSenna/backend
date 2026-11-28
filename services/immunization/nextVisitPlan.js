@@ -47,6 +47,16 @@ const pendingDoses = (dateOfBirth, schedule, records) => {
 };
 
 /**
+ * The doses a baby may get at one session: each vaccine's next dose whose age and
+ * gap since the previous dose are both reached ON the session day, so a baby who
+ * turns six weeks that very day still counts. Never today's or the record's date.
+ */
+const dueDosesOn = ({ dateOfBirth, records, sessionDate, schedule }) => {
+  requireDate(sessionDate);
+  return pendingDoses(dateOfBirth, schedule, records).filter((dose) => dose.dueOn <= sessionDate);
+};
+
+/**
  * The next visit: the earliest visit day among pending doses, holding every dose that
  * lands on it. A due date already past moves to today when today is an immunization day,
  * otherwise to the next one, never a week out (kape, 2026-11-26). Positions already past
@@ -63,4 +73,4 @@ const planNextVisit = ({ dateOfBirth, schedule, records, today, immunizationDays
   return { date, doses: pending.filter((dose) => dose.visitOn === date), pending };
 };
 
-module.exports = { planNextVisit, nextImmunizationDay, configuredImmunizationDays, isGiven };
+module.exports = { planNextVisit, dueDosesOn, nextImmunizationDay, configuredImmunizationDays, isGiven };

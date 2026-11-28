@@ -46,6 +46,7 @@ const ERROR_CODES = Object.freeze({
   PLATFORM_ACCESS_DENIED: "PLATFORM_ACCESS_DENIED",
   RESIDENT_WEB_ACCESS_DENIED: "RESIDENT_WEB_ACCESS_DENIED",
   RESIDENT_WEB_ACCESS_ADMIN_REQUIRED: "RESIDENT_WEB_ACCESS_ADMIN_REQUIRED",
+  IMMUNIZATION_SETTINGS_ADMIN_REQUIRED: "IMMUNIZATION_SETTINGS_ADMIN_REQUIRED",
   PLATFORM_CONTEXT_MISMATCH: "PLATFORM_CONTEXT_MISMATCH",
 
   ROUTE_NOT_FOUND: "ROUTE_NOT_FOUND",
@@ -114,6 +115,8 @@ const SAFE_MESSAGES = Object.freeze({
     "Your web access has been disabled. Please contact the administrator.",
   [ERROR_CODES.RESIDENT_WEB_ACCESS_ADMIN_REQUIRED]:
     "Only the designated administrator can manage resident web access.",
+  [ERROR_CODES.IMMUNIZATION_SETTINGS_ADMIN_REQUIRED]:
+    "Only the designated administrator can change the immunization day or the vaccine schedule.",
   [ERROR_CODES.PLATFORM_CONTEXT_MISMATCH]:
     "This session is not valid on this platform. Please log in again.",
   [ERROR_CODES.INVALID_ID]:

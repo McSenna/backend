@@ -11,5 +11,7 @@ const schema = new mongoose.Schema({
   verificationNote:{type:String,default:''}, verifiedBy:{type:String,default:''}, verifiedOn:{type:String,default:''},
   dueWindowDays:{type:Number,min:0,required:true}, reminderDays:{type:[Number],default:[7,1,0]},
   slots:{type:[slot],required:true}, vaccines:{type:[vaccine],required:true},
+  // Bumped by every admin edit (kape, 2026-11-28: edits change the schedule in place for every baby).
+  revision:{type:Number,min:0,default:0}, updatedBy:{type:mongoose.Schema.Types.ObjectId,ref:'User',default:null},
 },{timestamps:true});
 module.exports = mongoose.model('VaccineSchedule',schema);

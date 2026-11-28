@@ -10,13 +10,16 @@ const User = require("../../models/User");
 const Schedule = require("../../models/VaccineSchedule");
 const Appointment = require("../../models/Appointment");
 const { startChangeFeed } = require("../../realtime/changeFeed");
-const { runImmunizationAppointmentSync } = require("./automaticAppointments");
+const Settings = require("../../models/ImmunizationSettings");
+const { runImmunizationAppointmentSync, runAutomaticImmunizationAppointments } = require("./automaticAppointments");
+const { loadImmunizationDay } = require("./daySetting");
 const { AUTO_SOURCE } = require("./appointmentSync");
 const logger = require("../../utils/logger");
 
 // Fields that decide whether an account may hold a baby's visit (see verifiedAccountFilter).
 const ACCOUNT_FIELDS = ["masterResidentId", "verificationMethod", "status", "verified", "role"];
-const SCHEDULE_FIELDS = ["activationStatus", "effectiveOn"];
+// Ages and vaccines too: an admin edit changes the schedule in place for every baby on it (2026-11-28).
+const SCHEDULE_FIELDS = ["activationStatus", "effectiveOn", "slots", "vaccines"];
 // Never "revision": every sync bumps it, so watching it would sync forever.
 const BABY_FIELDS = ["name"];
 
@@ -66,6 +69,18 @@ const registrations = [
       if (!ids.length) return;
       const versions = (await Schedule.find({ _id: { $in: ids } }).select("version").lean()).map((schedule) => schedule.version);
       await syncEach((await Baby.find({ scheduleVersion: { $in: versions } }).select("_id").lean()).map((baby) => baby._id));
+    },
+  },
+  {
+    // A new immunization day: every server sharing the database reloads it, then automatic
+    // visits move onto it. Visits a mother rescheduled keep their day (appointmentSync).
+    name: "immunization:settings",
+    model: Settings,
+    publish: async (changes) => {
+      if (!changes.some((change) => change.action !== "deleted" && touches(change, ["weekday"]))) return;
+      await loadImmunizationDay();
+      const result = await runAutomaticImmunizationAppointments();
+      logger.info("Immunization day changed; automatic visits re-planned", { evaluated: result.evaluated, failed: result.failed });
     },
   },
 ];

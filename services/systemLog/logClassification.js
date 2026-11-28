@@ -21,6 +21,7 @@ const MODULE_RULES = [
   { test: /^MEDICAL_RECORD_/, module: "Patients", logType: "Patient Records" },
   { test: /^ACCOUNT_MASTER_/, module: "Master List", logType: "Master List Management" },
   { test: /^SCHEDULE_/, module: "Scheduling", logType: "Schedule Management" },
+  { test: /^IMMUNIZATION_(DAY|SETTINGS)_|^VACCINE_SCHEDULE_/, module: "Scheduling", logType: "Schedule Management" },
   { test: /^INVENTORY_/, module: "Inventory", logType: "Inventory Management" },
   { test: /^MASTER_RESIDENT/, module: "Master List", logType: "Master List Management" },
 ];

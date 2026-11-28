@@ -8,6 +8,9 @@ const User = require('../models/User');
 const registry = require('../services/immunization/registry');
 const {getChecklist} = require('../services/immunization/checklistService');
 const clinical = require('../services/immunization/clinicalRecords');
+const daySetting = require('../services/immunization/daySetting');
+const scheduleEditor = require('../services/immunization/scheduleEditor');
+const {requireImmunizationSettingsAdmin,canManageImmunizationSettings} = require('../middleware/immunizationSettingsAdminMiddleware');
 const router = express.Router();
 const write = [auth,roleCheck(['midwife'])];
 const read = [auth,roleCheck(['midwife','resident'])];
@@ -48,6 +51,22 @@ post('/visits/complete',write,async (req,res) => {
 // The midwife's immunization record: load it by baby id, then save one audited edit in one transaction.
 post('/records/view',write,async (req,res) => res.json(await require('../services/immunization/recordEditView').getRecordView(req.user,req.body)));
 post('/records/edit',write,async (req,res) => res.json({success:true,record:await require('../services/immunization/recordEdit').saveRecordEdit(req.user,req.body)}));
+// The immunization day (every signed-in app shows it) and the vaccine schedule. Admins read
+// both; only the designated admin saves (kape, 2026-11-28).
+const settingsAdmin = [auth,roleCheck(['admin']),requireImmunizationSettingsAdmin];
+router.get('/immunization/settings',auth,asyncHandler(async (req,res) => {
+  const isAdmin = req.user.role === 'admin';
+  res.json({settings:await daySetting.settingsView({withImpact:isAdmin,canEdit:isAdmin && canManageImmunizationSettings(req.user)})});
+}));
+router.put('/immunization/settings',...settingsAdmin,asyncHandler(async (req,res) => {
+  res.json({settings:await daySetting.changeImmunizationDay({req,weekday:req.body?.weekday,revision:req.body?.revision})});
+}));
+router.get('/immunization/schedule',auth,roleCheck(['admin']),asyncHandler(async (req,res) => {
+  res.json(await scheduleEditor.readScheduleForAdmin({canEdit:canManageImmunizationSettings(req.user)}));
+}));
+router.put('/immunization/schedule',...settingsAdmin,asyncHandler(async (req,res) => {
+  res.json(await scheduleEditor.saveScheduleEdit({req,body:req.body}));
+}));
 post('/preferences',[auth,roleCheck(['resident'])],async (req,res) => {
   if (typeof req.body.enabled !== 'boolean') throw badRequest('Specify whether reminders are enabled.');
   await User.updateOne({_id:req.user.userId},{$set:{immunizationRemindersEnabled:req.body.enabled},$inc:{immunizationReminderFence:1}});

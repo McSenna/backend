@@ -21,6 +21,7 @@ const { endOfPosition } = require("./weeklyCalendar");
 const { parseBookableDay } = require("./weeklyRequest");
 const { dayLockKey, fullDayConflict } = require("./weeklyBooking");
 const { loadBookedOnDay, openStarts } = require("./weeklySlots");
+const { serviceDayWord } = require("../appointment/serviceDayRules");
 
 /**
  * Moves the visit to the earliest open position of the chosen day. The old
@@ -39,7 +40,7 @@ const moveToFirstOpen = async ({ appointmentId, residentId, actorRole, categoryK
     if (!slotStart) throw fullDayConflict(categoryKey, dayStart);
     if (appointment.slotStart && slotStart.getTime() === new Date(appointment.slotStart).getTime()) {
       throw conflict(
-        "You already have the earliest open time on that Thursday. Please choose another Thursday.",
+        `You already have the earliest open time on that ${serviceDayWord(categoryKey)}. Please choose another ${serviceDayWord(categoryKey)}.`,
         ERROR_CODES.SLOT_UNAVAILABLE
       );
     }
