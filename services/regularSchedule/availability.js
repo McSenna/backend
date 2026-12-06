@@ -5,6 +5,8 @@ const { badRequest } = require("../../utils/AppError");
 const { ERROR_CODES } = require("../../utils/errorCodes");
 const { SLOT_OCCUPYING_STATUSES } = require("../queueScope");
 const { addDays, dayKeyOf, dayStartOf } = require("../immunization/weeklyCalendar");
+const { holidayCovering } = require("../holiday/holidayRules");
+const { listHolidaysBetween } = require("../holiday/holidayStore");
 const { DAY_STATUS, daysOfMonth, describeDay, monthKeyOf, monthStartOf, scheduleSummary, toSlot } = require("./calendar");
 
 /**
@@ -66,8 +68,20 @@ const listRegularOptions = async (
   const monthEnd = new Date(monthStart.getFullYear(), monthStart.getMonth() + 1, 1);
 
   const rows = await loadBookedBetween(categoryKey, monthStart, monthEnd);
+  // The chosen day can sit outside the shown month, so its holiday is read with the month's.
+  const rangeStart = chosenDay && chosenDay < monthStart ? chosenDay : monthStart;
+  const rangeEnd = chosenDay && chosenDay >= monthEnd ? chosenDay : addDays(monthEnd, -1);
+  const holidays = await listHolidaysBetween(dayKeyOf(rangeStart), dayKeyOf(rangeEnd));
   const exclude = excludeAppointmentId ? String(excludeAppointmentId) : null;
-  const describe = (dayStart, booked) => describeDay({ categoryKey, dayStart, booked, now, excludeAppointmentId: exclude });
+  const describe = (dayStart, booked) =>
+    describeDay({
+      categoryKey,
+      dayStart,
+      booked,
+      now,
+      excludeAppointmentId: exclude,
+      holiday: holidayCovering(holidays, dayKeyOf(dayStart)),
+    });
 
   const days = daysOfMonth(monthStart).map((dayStart) => describe(dayStart, bookedOn(rows, dayStart)));
   const autoDay = !month && !date ? days.find((day) => day.status === DAY_STATUS.OPEN) : null;
@@ -86,6 +100,8 @@ const listRegularOptions = async (
     schedule: scheduleSummary(categoryKey, now),
     month: { monthKey: monthKeyOf(monthStart), days: days.map(publicDay) },
     day,
+    // Named so the calendar can explain its closed days, not only grey them out.
+    holidays: holidays.map(({ name, startDate, endDate }) => ({ name, startDate, endDate })),
   };
 };
 

@@ -9,6 +9,8 @@ const { loadBookedForMission } = require("./appointment/slotService");
 const { withMissionSlotLock } = require("./appointment/slotLock");
 const { QUEUE_ACTIVE_STATUSES } = require("../models/Appointment");
 const { todayBounds } = require("../utils/dateWindow");
+const { dayKeyOfDate } = require("./holiday/holidayRules");
+const { findHolidayOn } = require("./holiday/holidayStore");
 
 const normalizeDayStart = (value) => {
   const date = new Date(value);
@@ -34,6 +36,8 @@ const claimPendingAppointment = ({ appointment, mission, missionCategoryMap, sta
   withMissionSlotLock(mission._id, async (session) => {
     // Plan against the slots committed right now, not the snapshot the queue was
     // ranked from: a reschedule or staff booking may have taken a slot since.
+    // Re-read under the lock: a holiday added since the queue was ranked stops the placement.
+    if (await findHolidayOn(dayKeyOfDate(mission.date), session)) return null;
     const booked = await loadBookedForMission(mission._id, session);
     const plan = planSlotFor({ appointment, mission, missionCategoryMap, bookedSim: booked });
     if (!plan) return null;
@@ -83,6 +87,8 @@ const processMissionSchedulePriorityQueue = async (missionScheduleId, { staffId 
 
   const { mission, missionCategoryMap, bookedSim, pending } = queue;
   if (!pending.length) return { assigned: 0, missionScheduleId };
+  // A mission on a holiday keeps the visits it has, but the queue places nobody new there.
+  if (await findHolidayOn(dayKeyOfDate(mission.date))) return { assigned: 0, missionScheduleId, reason: "Holiday" };
 
   const staffUser = staffId ? await User.findById(staffId).lean() : null;
   const doctorLabel = staffUser?.fullname ?? null;
@@ -115,6 +121,7 @@ const getFirstAssignablePendingAppointmentForMission = async (missionScheduleId)
 
   const { mission, missionCategoryMap, bookedSim, pending } = queue;
   if (!pending.length) return null;
+  if (await findHolidayOn(dayKeyOfDate(mission.date))) return null;
 
   for (const appointment of pending) {
     const plan = planSlotFor({ appointment, mission, missionCategoryMap, bookedSim });

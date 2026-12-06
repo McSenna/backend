@@ -17,6 +17,7 @@ const MODULE_RULES = [
   },
   { test: /^USER_/, module: "User Management", logType: "User Management" },
   { test: /^APPOINTMENT_/, module: "Appointments", logType: "Appointment Activity" },
+  { test: /^SMS_/, module: "Notifications", logType: "SMS Notifications" },
   { test: /^RECORD_/, module: "Patients", logType: "Patient Records" },
   { test: /^MEDICAL_RECORD_/, module: "Patients", logType: "Patient Records" },
   { test: /^ACCOUNT_MASTER_/, module: "Master List", logType: "Master List Management" },
@@ -53,6 +54,8 @@ const WARNING_ACTIONS = new Set([
   "MEDICAL_RECORD_DUPLICATE_CONFIRMED",
   "MEDICAL_RECORD_DELETED",
   "ACCOUNT_MASTER_UNLINKED",
+  "SMS_RETRY_SCHEDULED",
+  "SMS_SKIPPED",
 ]);
 
 const SUCCESS_ACTIONS = new Set([
@@ -75,6 +78,8 @@ const SUCCESS_ACTIONS = new Set([
   "MASTER_RESIDENTS_IMPORTED",
   "MEDICAL_RECORD_CREATED",
   "ACCOUNT_MASTER_LINKED",
+  "SMS_SENT",
+  "SMS_DELIVERED",
 ]);
 
 const deriveSeverity = (action, success) => {

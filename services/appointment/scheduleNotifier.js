@@ -64,6 +64,7 @@ const notifyScheduleChange = async ({
   actorId,
   notification,
   route,
+  previousSlotStart = null,
 }) => {
   const { doctorLabel, appointmentTypeLabel, details, timeLabel } = buildScheduleDetails(populated);
   const resident = populated.resident;
@@ -81,6 +82,7 @@ const notifyScheduleChange = async ({
         ),
         time: timeLabel,
         tone: notification.tone,
+        sms: { previousSlotStart },
       },
       {
         recipient: actorId,

@@ -5,10 +5,9 @@ const MasterResident = require("../../models/MasterResident");
 const ResidentVerification = require("../../models/ResidentVerification");
 const { createResidentAccount } = require("../../services/auth/registrationDecision");
 const harness = require("./helpers/masterListHarness");
+const { idCardPhoto, asDataUri } = require("../fixtures/idCardImage");
 
 const { check, request, json, setAutoVerify, tokenFor, asAdmin, register, MOBILE } = harness;
-
-const LEGACY_JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(512, 0x20)]);
 
 const PUBLIC_KEYS = ["email", "message", "status", "success", "userId"];
 const publicKeysOf = (response) => Object.keys(response.body).sort().join(",");
@@ -111,23 +110,46 @@ async function trustedFieldsIgnored() {
   check("forged fields cannot change the role", forged.user?.role === "resident");
 }
 
-async function noGovernmentId() {
-  console.log("\nRegistration needs no government ID");
-  const legacy = await register(
-    { firstName: "Olda", surname: "Build", dateOfBirth: "1995-06-06" },
-    {
-      idType: "philsys",
-      idNumber: "1234-5678-9012-3456",
-      idFileName: "old_build.jpg",
-      idDocument: `data:image/jpeg;base64,${LEGACY_JPEG.toString("base64")}`,
-    }
-  );
-  check("an older app build that still sends an ID is accepted", legacy.response.status === 201, json(legacy.response));
+async function idCheckAtSignUp() {
+  console.log("\nID check: the photo is compared with the typed details");
+  setAutoVerify(true);
+  const EmailVerification = require("../../models/EmailVerification");
+
+  const wrongBirthday = await register({}, { card: { birthDate: "APRIL 13, 1990" } });
+  check("a birth date that differs from the ID is refused", wrongBirthday.response.status === 409, json(wrongBirthday.response));
+  check("the refusal says ID_MISMATCH", wrongBirthday.response.body.code === "ID_MISMATCH");
   check(
-    "the ID it sends is not stored",
-    !legacy.verification?.idFilePath && !legacy.verification?.idNumber && !legacy.verification?.idType,
-    JSON.stringify(legacy.verification)
+    "it names the birth date and what the ID shows",
+    wrongBirthday.response.body.idCheck?.fields?.some((f) => f.field === "birthDate" && f.result === "mismatch" && f.idValue === "1990-04-13"),
+    json(wrongBirthday.response)
   );
+  check("no account is created", wrongBirthday.user === null);
+  const unspent = await EmailVerification.findOne({ email: wrongBirthday.email }).lean();
+  check("the verified email is not used up, so the resident can fix and retry", !unspent?.consumedAt);
+
+  const reviewed = await register({}, { card: { birthDate: "APRIL 13, 1990" }, idReviewRequested: true });
+  check("sent for review, the same sign-up is accepted", reviewed.response.status === 201, json(reviewed.response));
+  check("it waits for an admin even though the master list matches", reviewed.user?.status === "pending");
+  check(
+    "the failed check and the review request are stored",
+    reviewed.verification?.idCheck?.status === "failed" && reviewed.verification.idCheck.reviewRequested === true,
+    JSON.stringify(reviewed.verification?.idCheck)
+  );
+
+  const blurry = await register({}, { idDocument: asDataUri(await idCardPhoto({ blur: 4 })) });
+  check("a blurry front is refused before anything is saved", blurry.response.status === 400 && blurry.response.body.code === "ID_PHOTO_QUALITY", json(blurry.response));
+  check("the refusal points at the front photo", Boolean(blurry.response.body.fieldErrors?.idDocument));
+  check("it says why", blurry.response.body.problems?.includes("blurry"), json(blurry.response));
+
+  const clean = await register({ idNumber: "4321-8765-2109-6543" });
+  const stored = await ResidentVerification.findById(clean.verification?._id).select("+idNumberHash").lean();
+  check("a matching ID is verified", stored?.idCheck?.status === "verified", JSON.stringify(stored?.idCheck));
+  check("the full ID number is never stored", !stored?.idNumber && stored?.idNumberLast4 === "6543" && /^[0-9a-f]{64}$/.test(stored?.idNumberHash ?? ""));
+  check("the hash is hidden from ordinary reads", clean.verification?.idNumberHash === undefined);
+
+  const reused = await register({ firstName: "Testa", idNumber: "4321-8765-2109-6543" });
+  check("a second sign-up with the same ID number is accepted", reused.response.status === 201, json(reused.response));
+  check("it is flagged and left for review", reused.verification?.idCheck?.duplicateIdNumber === true && reused.user?.status === "pending");
 }
 
 async function raceFallback() {
@@ -141,6 +163,7 @@ async function raceFallback() {
       address: "Purok 3", role: "resident",
     },
     masterListCheck: staleCheck,
+    idVerified: true,
   });
   check("the losing sign-up is still created", Boolean(user?._id));
   check("it falls back to admin review", decision.verified === false && user.status === "pending");
@@ -181,17 +204,18 @@ async function adminReview(admin, policyOffMatch, wrongSex) {
   check("detail shows the candidate record", masterList?.candidates?.[0]?.firstName === "Testa");
   const submitted = detail.body.request?.verification;
   check(
-    "detail says no ID document was submitted",
-    submitted?.hasIdDocument === false && submitted?.documentUrl === null && submitted?.maskedIdNumber === "",
+    "detail carries the ID photo and only the last four of the number",
+    submitted?.hasIdDocument === true && Boolean(submitted?.documentUrl) && /^\*{4} \d{4}$/.test(submitted?.maskedIdNumber ?? "") && !submitted?.idNumber,
     JSON.stringify(submitted)
   );
+  check("detail shows the ID check result", submitted?.idCheck?.status === "verified", JSON.stringify(submitted?.idCheck));
   const documentRead = await request(`${path}/document`, { headers: asAdmin(admin) });
-  check("the document route answers 404 for a sign-up without an ID", documentRead.status === 404, `got ${documentRead.status}`);
+  check("the admin can open the ID photo", documentRead.status === 200, `got ${documentRead.status}`);
 
   const list = await request("/admin/user-requests?status=pending", { headers: asAdmin(admin) });
   const row = list.body.requests?.find((item) => item._id === String(policyOffMatch.verification._id));
   check("list rows carry the outcome", row?.masterListOutcome === "matched" && row?.verificationMethod === "admin_review", JSON.stringify(row));
-  check("list rows say no ID document was submitted", row?.hasIdDocument === false && row?.maskedIdNumber === "", JSON.stringify(row));
+  check("list rows say an ID was checked", row?.hasIdDocument === true && row?.idCheckStatus === "verified", JSON.stringify(row));
 
   const approved = await request(`${path}/approve`, { method: "PATCH", headers: asAdmin(admin) });
   const afterApprove = await User.findById(policyOffMatch.user._id).lean();
@@ -242,7 +266,7 @@ async function masterRecordsUntouched(before, fern) {
     const policyOffMatch = await policyOff();
     const { wrongSex } = await policyOn();
     await trustedFieldsIgnored();
-    await noGovernmentId();
+    await idCheckAtSignUp();
     await raceFallback();
     await modelRules();
     const fern = await adminReview(admin, policyOffMatch, wrongSex);

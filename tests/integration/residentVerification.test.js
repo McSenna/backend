@@ -49,6 +49,7 @@ async function main() {
     child.on("exit", resolve);
   });
 
+  await backendRequire("./services/idCheck/ocrEngine").closeWorker();
   await new Promise((resolve) => server.close(resolve));
   await backendRequire("mongoose").disconnect().catch(() => {});
   await mongo.stop();

@@ -24,7 +24,7 @@ const logFields = {
     default: "unknown",
     enum: {
       values: VALID_ROLES,
-      message: "Role must be admin, doctor, midwife, bhw, resident, or unknown",
+      message: "Role must be admin, doctor, midwife, bhw, resident, system, or unknown",
     },
     index: true,
   },

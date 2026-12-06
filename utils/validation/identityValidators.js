@@ -29,6 +29,12 @@ const normalizePhMobile = (value) => {
   return `0${compact.slice(-10)}`;
 };
 
+/** "+639171234567" for any accepted PH mobile form, or "" when the value is not one. */
+const toE164PhMobile = (value) => {
+  const local = normalizePhMobile(value);
+  return local ? `+63${local.slice(1)}` : "";
+};
+
 const isValidNamePart = (value, { required }) => {
   const trimmed = String(value ?? "").trim();
   if (!trimmed) return !required;
@@ -53,6 +59,7 @@ module.exports = {
   isValidIdNumber,
   isValidPhMobile,
   normalizePhMobile,
+  toE164PhMobile,
   isValidNamePart,
   isValidSuffix,
   isValidCivilStatus,

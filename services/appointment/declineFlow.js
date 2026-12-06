@@ -28,7 +28,7 @@ const resolveDoctorLabel = async (doctorUserId) => {
   }
 };
 
-const notifyDecline = ({ appointment, actorId, appointmentTypeLabel, timeLabel }) =>
+const notifyDecline = ({ appointment, actorId, appointmentTypeLabel, timeLabel, previousSlotStart }) =>
   createNotifications(
     [
       {
@@ -41,6 +41,7 @@ const notifyDecline = ({ appointment, actorId, appointmentTypeLabel, timeLabel }
         ),
         time: timeLabel,
         tone: "info",
+        sms: { previousSlotStart: previousSlotStart ?? null },
       },
       {
         recipient: actorId,
@@ -87,7 +88,7 @@ const announceDecline = async ({
   const appointmentTypeLabel = formatConsultationTypeLabel(appointment.consultationType);
   const timeLabel = formatSlotStartForNotification(previousSlotStart) || "Recent";
 
-  await notifyDecline({ appointment, actorId, appointmentTypeLabel, timeLabel });
+  await notifyDecline({ appointment, actorId, appointmentTypeLabel, timeLabel, previousSlotStart });
 
   const populated = await Appointment.findById(appointment._id)
     .populate("resident", "fullname email")

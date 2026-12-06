@@ -12,7 +12,7 @@ const { buildNewRecord } = require("./masterResidentPayload");
 const { duplicateIdError, translateDuplicateError, DUPLICATE_MESSAGE } = require("./residentIdentity");
 const { assertIdentityEnforcement } = require("./residentIdentityReadiness");
 
-const MAX_IMPORT_ROWS = 500;
+const MAX_IMPORT_ROWS = 7000;
 
 const rowErrorsOf = async (docs, built) => {
   const ids = docs.map((doc) => doc.masterResidentId);

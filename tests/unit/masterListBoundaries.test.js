@@ -50,6 +50,7 @@ const MASTER_READERS = new Set([
   "services/masterList/masterResidentRows.js",
   "services/masterList/similarResidents.js",
   "services/masterList/residentIdentityReadiness.js",
+  "services/masterList/masterResidentFileImport.js",
 ]);
 
 const WRITE_CALL = /\.(create|insertMany|save|updateOne|updateMany|findOneAndUpdate|findByIdAndUpdate|replaceOne|deleteOne|deleteMany|findOneAndDelete|findByIdAndDelete|bulkWrite)\s*\(/;

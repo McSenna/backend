@@ -31,6 +31,15 @@ const VALID_ACTIONS = [
   "APPOINTMENT_RESCHEDULED",
   "APPOINTMENT_PROCESSING",
   "APPOINTMENT_COMPLETED",
+  "APPOINTMENT_HISTORY_EXPORTED",
+  // One entry per step of an appointment text, written by the SMS worker (role "system").
+  "SMS_QUEUED",
+  "SMS_ACCEPTED",
+  "SMS_SENT",
+  "SMS_DELIVERED",
+  "SMS_RETRY_SCHEDULED",
+  "SMS_FAILED",
+  "SMS_SKIPPED",
   "RECORD_CREATED",
   "RECORD_UPDATED",
   "RECORD_VIEWED",
@@ -72,7 +81,7 @@ const VALID_ACTIONS = [
   "IMMUNIZATION_SETTINGS_DENIED",
 ];
 
-const VALID_ROLES = ["admin", "doctor", "midwife", "bhw", "resident", "unknown"];
+const VALID_ROLES = ["admin", "doctor", "midwife", "bhw", "resident", "system", "unknown"];
 
 const VALID_SEVERITIES = ["info", "success", "warning", "error"];
 

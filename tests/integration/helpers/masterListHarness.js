@@ -16,6 +16,8 @@ const ResidentVerification = require("../../../models/ResidentVerification");
 const EmailVerification = require("../../../models/EmailVerification");
 const { deleteIdDocumentFile } = require("../../../services/storageService");
 const { RESIDENCY } = require("../../../config/residency");
+const { idCardPhoto, asDataUri } = require("../../fixtures/idCardImage");
+const { closeWorker } = require("../../../services/idCheck/ocrEngine");
 
 let mongod;
 let server;
@@ -102,8 +104,31 @@ const defaultAddress = () => ({
   province: RESIDENCY.province,
 });
 
+const MONTHS = ["JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE", "JULY", "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER"];
+const printedDate = (key) => {
+  const [year, month, day] = key.split("-").map(Number);
+  return `${MONTHS[month - 1]} ${day}, ${year}`;
+};
+
+// A made-up ID printed with the registrant's own details, unless `card` changes
+// some of them to make the photo disagree with the form.
+async function idPhotosFor(body, card = {}) {
+  const printed = {
+    lastName: body.surname.toUpperCase(),
+    givenNames: body.firstName.toUpperCase(),
+    middleName: String(body.middleName || "").toUpperCase(),
+    birthDate: printedDate(body.dateOfBirth),
+    idNumber: body.idNumber,
+    address: "PUROK 3, BARANGAY 61 MASLOG, LEGAZPI CITY",
+    ...card,
+  };
+  const [front, back] = await Promise.all([idCardPhoto({}, printed), idCardPhoto({ blur: 1 }, printed)]);
+  return { idDocument: asDataUri(front), idDocumentBack: asDataUri(back) };
+}
+
 let emailSeq = 0;
-async function register(person, extra = {}) {
+// extra.card changes what the ID photo shows; everything else in extra goes in the body.
+async function register(person, { card, ...extra } = {}) {
   const email = `master.${++emailSeq}@maslogcare.test`;
   const body = {
     firstName: "Testa",
@@ -116,10 +141,16 @@ async function register(person, extra = {}) {
     contactNumber: "09171234567",
     email,
     password: "TestPass123!",
+    idType: "philsys",
+    // A different number per sign-up, so the shared-ID guard stays quiet unless a test wants it.
+    idNumber: `1234-5678-9012-${String(1000 + emailSeq)}`,
     ...person,
     ...extra,
   };
   body.address = { ...defaultAddress(), ...(person.address ?? {}) };
+  const photos = await idPhotosFor(body, card);
+  body.idDocument = body.idDocument ?? photos.idDocument;
+  body.idDocumentBack = body.idDocumentBack ?? photos.idDocumentBack;
   body.emailVerificationToken = await verifiedEmailToken(email);
   const response = await request("/register", { method: "POST", body, headers: MOBILE });
   const user = await User.findOne({ email }).lean();
@@ -195,8 +226,12 @@ async function setup() {
 }
 
 async function teardown() {
-  const stored = await ResidentVerification.find().select("idFilePath").lean().catch(() => []);
-  for (const { idFilePath } of stored) await deleteIdDocumentFile(idFilePath);
+  const stored = await ResidentVerification.find().select("idFilePath idBackFilePath").lean().catch(() => []);
+  for (const { idFilePath, idBackFilePath } of stored) {
+    await deleteIdDocumentFile(idFilePath);
+    await deleteIdDocumentFile(idBackFilePath);
+  }
+  await closeWorker();
   if (server) await new Promise((resolve) => server.close(resolve));
   if (mongoose.connection.readyState !== 0) await mongoose.disconnect();
   if (mongod) await mongod.stop();

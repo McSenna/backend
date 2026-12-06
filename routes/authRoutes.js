@@ -6,6 +6,8 @@ const {
   otpVerifyRateLimiter,
   loginRateLimiter,
   changePasswordRateLimiter,
+  idPhotoRateLimiter,
+  idCompareRateLimiter,
 } = require("../middleware/rateLimiter");
 const {
   register,
@@ -20,6 +22,7 @@ const {
   sendEmailVerificationCode,
   verifyEmailVerificationCode,
 } = require("../controllers/auth/emailVerificationController");
+const { checkIdPhoto, compareIdDetails } = require("../controllers/auth/idCheckController");
 const {
   forgotPassword,
   verifyResetCode,
@@ -30,6 +33,9 @@ router.post("/register", otpSendRateLimiter, register);
 router.post("/send-otp", otpSendRateLimiter, sendOtp);
 router.post("/resend-otp", otpSendRateLimiter, sendOtp); 
 router.post("/verify-otp", otpVerifyRateLimiter, verifyOtp);
+
+router.post("/id-check/photo", idPhotoRateLimiter, checkIdPhoto);
+router.post("/id-check/compare", idCompareRateLimiter, compareIdDetails);
 
 router.post("/email-verification/send", otpSendRateLimiter, sendEmailVerificationCode);
 router.post("/email-verification/resend", otpSendRateLimiter, sendEmailVerificationCode);

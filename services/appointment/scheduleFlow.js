@@ -8,7 +8,7 @@ const {
   notifyScheduleChange,
 } = require("./scheduleNotifier");
 
-const announceScheduleChange = async ({ req, appointment, missionScheduleId, plan }) => {
+const announceScheduleChange = async ({ req, appointment, missionScheduleId, plan, previousSlotStart = null }) => {
   const populated = await loadScheduledAppointment(appointment._id);
   const actorId = req.user.userId;
 
@@ -18,6 +18,7 @@ const announceScheduleChange = async ({ req, appointment, missionScheduleId, pla
     actorId,
     notification: plan.notification,
     route: plan.route,
+    previousSlotStart,
   });
 
   sendScheduleEmail(plan.sendEmail, resident, details, plan.emailFailureMessage);

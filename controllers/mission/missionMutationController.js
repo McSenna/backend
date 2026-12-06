@@ -21,6 +21,8 @@ const {
 const { assertCategoriesFitDay } = require("../../services/appointment/serviceDayRules");
 const { notifyStillQueued } = require("../../services/doctorQueue/allocation");
 const { DEFAULT_WINDOWS, assertDateIsFree, logScheduleChange } = require("./missionShared");
+const { assertNotHoliday } = require("../../services/holiday/holidayStore");
+const { dayKeyOf } = require("../../services/immunization/weeklyCalendar");
 
 exports.createMissionSchedule = asyncHandler(async (req, res) => {
   const { date } = req.body;
@@ -34,6 +36,7 @@ exports.createMissionSchedule = asyncHandler(async (req, res) => {
   }
 
   await assertDateIsFree(day);
+  await assertNotHoliday(day);
 
   const windows = resolveDayWindows(req.body, DEFAULT_WINDOWS);
   const categories = normalizeCategories(req.body.categories);
@@ -81,6 +84,8 @@ exports.updateMissionSchedule = asyncHandler(async (req, res) => {
   }
 
   await assertDateIsFree(day, mission._id);
+  // Only a move onto a holiday is refused; a mission already on one can still be edited.
+  if (date != null && dayKeyOf(day) !== dayKeyOf(mission.date)) await assertNotHoliday(day);
 
   const windows = resolveDayWindows(req.body, mission);
   const categories = normalizeCategories(req.body.categories);

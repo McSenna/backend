@@ -89,6 +89,31 @@ const changePasswordRateLimiter = buildLimiter({
   accountMessage: `Too many password change attempts. Please wait ${WINDOW_MINUTES} minutes and try again.`,
 });
 
+// Sign-up ID check. Each photo is read on a small server, so a device gets a
+// handful of retakes per side and repeated rejected photos are slowed down.
+const idPhotoIpStore = new SlidingWindowStore(15 * 60 * 1000, 30);
+const idCompareIpStore = new SlidingWindowStore(15 * 60 * 1000, 60);
+const noAccountStore = new SlidingWindowStore(15 * 60 * 1000, 1);
+const noAccountKey = () => "";
+
+const idPhotoRateLimiter = buildLimiter({
+  ipStore: idPhotoIpStore,
+  emailStore: noAccountStore,
+  accountKeyOf: noAccountKey,
+  code: "RATE_LIMITED",
+  deviceMessage: `Too many ID photos from this device. Please wait ${WINDOW_MINUTES} minutes and try again.`,
+  accountMessage: "",
+});
+
+const idCompareRateLimiter = buildLimiter({
+  ipStore: idCompareIpStore,
+  emailStore: noAccountStore,
+  accountKeyOf: noAccountKey,
+  code: "RATE_LIMITED",
+  deviceMessage: `Too many ID checks from this device. Please wait ${WINDOW_MINUTES} minutes and try again.`,
+  accountMessage: "",
+});
+
 function clearLoginAttempts(email) {
   const key = String(email || "").toLowerCase().trim();
   if (key) loginEmailStore.reset(key);
@@ -99,5 +124,7 @@ module.exports = {
   otpVerifyRateLimiter,
   loginRateLimiter,
   changePasswordRateLimiter,
+  idPhotoRateLimiter,
+  idCompareRateLimiter,
   clearLoginAttempts,
 };

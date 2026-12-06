@@ -1,6 +1,7 @@
 "use strict";
 
 const mongoose = require("mongoose");
+const IdCheckSchema = require("./idCheckSchema");
 const { maskIdNumber } = require("../config/idVerification");
 const {
   MATCH_OUTCOMES,
@@ -55,6 +56,44 @@ const ResidentVerificationSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
+    idBackFilePath: {
+      type: String,
+      default: "",
+      trim: true,
+    },
+    idBackFileName: {
+      type: String,
+      default: "",
+      trim: true,
+    },
+    idBackMimeType: {
+      type: String,
+      default: "",
+      trim: true,
+    },
+    idBackFileSize: {
+      type: Number,
+      default: 0,
+    },
+    idVerificationMode: {
+      type: String,
+      enum: ["manual", "extract"],
+      default: "manual",
+    },
+    // Since 2026-12-02 the ID number is never stored: a keyed hash spots one ID
+    // used for two accounts, and the last four help an admin compare by eye.
+    idNumberHash: {
+      type: String,
+      default: "",
+      select: false,
+    },
+    idNumberLast4: {
+      type: String,
+      default: "",
+      maxlength: 4,
+    },
+    // The server's check of the ID photos against the typed details at sign-up.
+    idCheck: { type: IdCheckSchema, default: undefined },
     verificationStatus: {
       type: String,
       enum: {
@@ -107,6 +146,7 @@ const ResidentVerificationSchema = new mongoose.Schema(
 
 ResidentVerificationSchema.index({ verificationStatus: 1, createdAt: -1 });
 ResidentVerificationSchema.index({ user: 1, verificationStatus: 1 });
+ResidentVerificationSchema.index({ idNumberHash: 1 }, { partialFilterExpression: { idNumberHash: { $gt: "" } } });
 
 ResidentVerificationSchema.methods.toAdminSummary = function () {
   return {
@@ -115,9 +155,14 @@ ResidentVerificationSchema.methods.toAdminSummary = function () {
     idType: this.idType,
     idTypeName: this.idTypeName,
     hasIdDocument: Boolean(this.idFilePath),
-    maskedIdNumber: this.idNumber ? maskIdNumber(this.idNumber) : "",
+    maskedIdNumber: this.idNumberLast4 ? `**** ${this.idNumberLast4}` : this.idNumber ? maskIdNumber(this.idNumber) : "",
     idMimeType: this.idMimeType,
     idFileSize: this.idFileSize,
+    hasIdBackDocument: Boolean(this.idBackFilePath),
+    idBackMimeType: this.idBackMimeType,
+    idBackFileSize: this.idBackFileSize,
+    idVerificationMode: this.idVerificationMode,
+    idCheck: this.idCheck?.status ? this.idCheck : null,
     verificationStatus: this.verificationStatus,
     verifiedBy: this.verifiedBy,
     verifiedAt: this.verifiedAt,

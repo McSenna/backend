@@ -5,6 +5,7 @@ const asyncHandler = require("../../utils/asyncHandler");
 const { HTTP_STATUS } = require("../../utils/errorCodes");
 const { buildFilters, readLogQuery, sortOrderOf } = require("../../services/systemLog/logFilters");
 const { serializeLog } = require("../../services/systemLog/logPresenter");
+const { smsRecipientNames } = require("../../services/systemLog/smsLogDetails");
 
 exports.getSystemLogs = asyncHandler(async (req, res) => {
   const { page = 1, limit = 25, sort = "desc" } = req.query;
@@ -24,6 +25,7 @@ exports.getSystemLogs = asyncHandler(async (req, res) => {
       .lean(),
     SystemLog.countDocuments(filters),
   ]);
+  const recipientNames = await smsRecipientNames(logs);
 
   return res.status(HTTP_STATUS.OK).json({
     success: true,
@@ -33,6 +35,6 @@ exports.getSystemLogs = asyncHandler(async (req, res) => {
     page: pageNumber,
     limit: pageLimit,
     totalPages: Math.max(1, Math.ceil(total / pageLimit)),
-    logs: logs.map(serializeLog),
+    logs: logs.map((log) => serializeLog(log, { recipientNames })),
   });
 });

@@ -1,7 +1,10 @@
 "use strict";
 
-/** In-app notices for a moved appointment: the resident, and the staff member who placed it, if any. */
-const buildRescheduleNotifications = ({ appointment, serviceLabel, labels, staffId }) => {
+/**
+ * In-app notices for a moved appointment: the resident, and the staff member who placed it, if any.
+ * `sms` tells the SMS outbox the old slot, and that a resident who moved their own visit needs no text.
+ */
+const buildRescheduleNotifications = ({ appointment, serviceLabel, labels, staffId, previousSlotStart = null, actorRole }) => {
   const when = `${labels.date} at ${labels.time}`;
 
   return [
@@ -13,6 +16,7 @@ const buildRescheduleNotifications = ({ appointment, serviceLabel, labels, staff
       body: `Your ${serviceLabel} appointment has been rescheduled to ${when}.`,
       time: labels.time,
       tone: "info",
+      sms: { previousSlotStart, selfService: actorRole !== "admin" },
     },
     staffId
       ? {

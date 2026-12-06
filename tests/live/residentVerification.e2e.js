@@ -86,14 +86,30 @@ function request(method, path, { body, token, headers = {}, raw = false } = {}) 
   });
 }
 
-const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(512, 0x20)]);
-const dataUri = (buffer, mime) => `data:${mime};base64,${buffer.toString("base64")}`;
+// Made-up ID photos printed with the sign-up's details, so the server's ID check
+// verifies them. Each sign-up gets its own ID number.
+const ID_NUMBERS = { approve: "1234-5678-9012-4101", reject: "1234-5678-9012-4102" };
+const surnameFor = (key) => (key === "reject" ? "Rejectee" : "Approvee");
+
+async function idPhotos(key) {
+  const { idCardPhoto, asDataUri } = require("../fixtures/idCardImage");
+  const printed = {
+    lastName: surnameFor(key).toUpperCase(),
+    givenNames: "TEST",
+    middleName: "VERIFICATION",
+    birthDate: "JUNE 15, 1995",
+    idNumber: ID_NUMBERS[key],
+    address: "PUROK 3, RIZAL STREET, MASLOG",
+  };
+  const [front, back] = await Promise.all([idCardPhoto({}, printed), idCardPhoto({ blur: 1 }, printed)]);
+  return { idType: "philsys", idNumber: ID_NUMBERS[key], idDocument: asDataUri(front), idDocumentBack: asDataUri(back) };
+}
 
 function registrationPayload(key, overrides = {}) {
   return {
     firstName: "Test",
     middleName: "Verification",
-    surname: key === "reject" ? "Rejectee" : "Approvee",
+    surname: surnameFor(key),
     suffix: "",
     dateOfBirth: "1995-06-15",
     sex: "female",
@@ -142,7 +158,8 @@ async function verifiedEmailToken(email) {
 }
 
 async function verifiedRegistration(key, overrides = {}) {
-  const payload = registrationPayload(key, overrides);
+  const photos = ID_NUMBERS[key] ? await idPhotos(key) : {};
+  const payload = registrationPayload(key, { ...photos, ...overrides });
   return { ...payload, emailVerificationToken: await verifiedEmailToken(payload.email) };
 }
 
@@ -164,10 +181,11 @@ async function cleanup() {
 
   if (userIds.length > 0) {
     const verifications = await ResidentVerification.find({ user: { $in: userIds } })
-      .select("idFilePath")
+      .select("idFilePath idBackFilePath")
       .lean();
     for (const verification of verifications) {
       await deleteIdDocumentFile(verification.idFilePath);
+      await deleteIdDocumentFile(verification.idBackFilePath);
     }
     await ResidentVerification.deleteMany({ user: { $in: userIds } });
     await Notification.deleteMany({ recipient: { $in: userIds } });
@@ -211,21 +229,16 @@ async function run() {
     JSON.stringify(registered.data)
   );
 
-  // Installed app builds from before 2026-11-26 still send an ID. It must not
-  // block their sign-up, and the server ignores it rather than storing it.
-  const olderBuild = await request("POST", "/register", {
-    body: await verifiedRegistration("olderbuild", {
-      idType: "philsys",
-      idNumber: "1234-5678-9012-3456",
-      idFileName: "philsys_front.jpg",
-      idDocument: dataUri(JPEG, "image/jpeg"),
-    }),
+  // Installed app builds from 2026-11-26 to 2026-12-01 sent no ID. Every
+  // sign-up now needs both sides, so those are refused with a clear message.
+  const noId = await request("POST", "/register", {
+    body: await verifiedRegistration("noid"),
     headers: NATIVE,
   });
   check(
-    "an older app build that still sends an ID can register",
-    olderBuild.status === 201,
-    `status ${olderBuild.status} ${JSON.stringify(olderBuild.data ?? olderBuild.text)}`
+    "a sign-up without ID photos is refused",
+    noId.status === 400 && /front of your ID/i.test(noId.data?.message ?? ""),
+    `status ${noId.status} ${JSON.stringify(noId.data ?? noId.text)}`
   );
 
   console.log("\n=== Login is blocked while pending ===");
@@ -271,9 +284,13 @@ async function run() {
   );
   check("the new registration appears in the queue", Boolean(ours));
   check(
-    "the queue shows no ID for a sign-up made without one",
-    Boolean(ours) && ours.hasIdDocument === false && ours.maskedIdNumber === "",
+    "the queue shows the ID as stored, masked to its last 4 digits",
+    Boolean(ours) && ours.hasIdDocument === true && ours.maskedIdNumber === "**** 4101",
     JSON.stringify(ours)
+  );
+  check(
+    "the queue never carries the full ID number",
+    Boolean(ours) && !JSON.stringify(ours).includes("1234-5678")
   );
   check(
     "the queue never carries the stored file path",
@@ -296,11 +313,13 @@ async function run() {
     headers: WEB,
   });
   check("the review detail loads", detail.status === 200);
+  const verification = detail.data?.request?.verification;
   check(
-    "the review detail says no ID document was submitted",
-    detail.data?.request?.verification?.hasIdDocument === false &&
-    detail.data?.request?.verification?.documentUrl === null,
-    JSON.stringify(detail.data?.request?.verification)
+    "the review detail links the ID document and its check",
+    verification?.hasIdDocument === true &&
+      typeof verification?.documentUrl === "string" &&
+      verification?.idCheck?.status === "verified",
+    JSON.stringify(verification)
   );
 
   console.log("\n=== The ID document route stays admin-only ===");
@@ -310,8 +329,8 @@ async function run() {
     headers: WEB,
   });
   check(
-    "an admin asking for a document that was never submitted gets 404",
-    document.status === 404,
+    "an admin can open the submitted ID document",
+    document.status === 200,
     `status ${document.status}`
   );
 
@@ -411,7 +430,7 @@ async function run() {
     check("the request can be rejected with a reason", rejected.status === 200, `status ${rejected.status}`);
     check(
       "the reason is recorded on the verification",
-      rejected.data?.verification?.rejectionReason === "Information does not match the ID"
+      rejected.data?.verification?.rejectionReason === "Incomplete registration information"
     );
 
     const rejectedLogin = await request("POST", "/login", {

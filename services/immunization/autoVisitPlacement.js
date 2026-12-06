@@ -6,6 +6,7 @@ const { getCategory } = require("../../config/consultationCategories");
 const { hasConflict } = require("../../utils/slotAvailability");
 const { ageToTier } = require("../../utils/priorityQueue");
 const { lockBookingDay } = require("../appointment/dayLock");
+const { findHolidayOn } = require("../holiday/holidayStore");
 const { addDays, ageOn, todayManila } = require("./calendar");
 const { positionsOn } = require("./appointmentPlan");
 const { loadBookedOnDay } = require("./weeklySlots");
@@ -16,12 +17,18 @@ const AUTO_SOURCE = "auto_immunization";
 
 const dayOf = (row) => todayManila(row.slotStart);
 
-/** The first free position from `day` on. A full day moves to the next immunization day, within the booking horizon. */
+/**
+ * The first free position from `day` on. A full day, or a holiday, moves to the
+ * next immunization day, within the booking horizon. A visit already on a day
+ * later made a holiday is not moved by this: appointmentSync keeps a visit that
+ * sits on its planned day.
+ */
 const findPosition = async ({ day, immunizationDays, now, excludeId = null, session }) => {
   const { bookingHorizonWeeks, durationMinutes } = getCategory("immunization");
   const last = addDays(day, bookingHorizonWeeks * 7);
   const duration = durationMinutes * 60000;
   for (let candidate = day; candidate <= last; candidate = nextImmunizationDay(addDays(candidate, 1), immunizationDays)) {
+    if (await findHolidayOn(candidate, session)) continue;
     await lockBookingDay(`immunization:${candidate}`, session);
     const booked = await loadBookedOnDay("immunization", new Date(`${candidate}T00:00:00+08:00`), session);
     const start = positionsOn(candidate).find(

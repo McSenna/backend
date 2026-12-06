@@ -68,11 +68,13 @@ function createApp() {
   app.use("/api", organizationRoutes);
   app.use("/api", authRoutes);
   app.use("/api", appointmentRoutes);
+  app.use("/api", require("./routes/holidayRoutes"));
   app.use("/api", notificationRoutes);
   app.use("/api", userRoutes);
   app.use("/api", profileRoutes);
   app.use("/api", systemLogRoutes);
   app.use("/api", dashboardRoutes);
+  app.use("/api", require("./routes/reportRoutes"));
   app.use("/api", inventoryRoutes);
   app.use("/api", supportTicketRoutes);
   app.use("/api", announcementRoutes);

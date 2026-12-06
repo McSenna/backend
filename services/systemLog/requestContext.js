@@ -2,7 +2,8 @@
 
 const { normalizePlatform } = require("../../config/platformAccess");
 
-const ROLES = ["admin", "doctor", "midwife", "bhw", "resident"];
+// "system" marks entries the server writes on its own, such as the SMS worker's.
+const ROLES = ["admin", "doctor", "midwife", "bhw", "resident", "system"];
 
 const normalizeRole = (role) => {
   const value = typeof role === "string" ? role.trim().toLowerCase() : "unknown";

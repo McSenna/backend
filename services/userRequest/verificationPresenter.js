@@ -11,9 +11,28 @@ const DETAIL_USER_FIELDS =
 
 const methodOf = (item) => item.verificationMethod || VERIFICATION_METHODS.ADMIN_REVIEW;
 
-// Only registrations made before the ID step was removed carry a document.
+// Registrations from 2026-11-26 until the ID step came back carry no document.
 const hasIdDocument = (item) => Boolean(item.idFilePath);
-const maskedIdOf = (item) => (item.idNumber ? maskIdNumber(item.idNumber) : "");
+// New sign-ups keep only the last four; older ones stored the whole number.
+const maskedIdOf = (item) => {
+  if (item.idNumberLast4) return `**** ${item.idNumberLast4}`;
+  return item.idNumber ? maskIdNumber(item.idNumber) : "";
+};
+
+/** What the sign-up ID check found, for the admin deciding the request. */
+const idCheckOf = (item) => {
+  const check = item.idCheck;
+  if (!check?.status) return null;
+  return {
+    status: check.status,
+    reviewRequested: Boolean(check.reviewRequested),
+    duplicateIdNumber: Boolean(check.duplicateIdNumber),
+    readStatus: check.readStatus ?? null,
+    fields: (check.fields ?? []).map(({ field, result, idValue }) => ({ field, result, idValue: idValue ?? null })),
+    quality: check.quality ?? null,
+    checkedAt: check.checkedAt ?? null,
+  };
+};
 
 const toListRow = (item) => {
   const user = item.user || {};
@@ -43,6 +62,8 @@ const toListRow = (item) => {
     verifiedAt: item.verifiedAt || null,
     verificationMethod: methodOf(item),
     masterListOutcome: item.masterListCheck?.outcome ?? null,
+    idCheckStatus: item.idCheck?.status ?? null,
+    idReviewRequested: Boolean(item.idCheck?.reviewRequested),
     registeredAt: item.createdAt,
   };
 };
@@ -85,6 +106,7 @@ const toDetail = (verification) => {
       verifiedAt: verification.verifiedAt || null,
       verificationMethod: methodOf(verification),
       submittedAt: verification.createdAt,
+      idCheck: idCheckOf(verification),
       documentUrl: hasIdDocument(verification)
         ? `/api/admin/user-requests/${verification._id}/document`
         : null,

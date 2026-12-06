@@ -20,7 +20,9 @@ const { startImmunizationReminderScheduler } = require("./services/immunization/
 let stopImmunizationReminders = () => {};
 let stopImmunizationInstantSync = () => {};
 let stopPushWorker = () => {};
+let stopSmsWorker = () => {};
 let stopDeviceRetention = () => {};
+let stopNationalHolidaySync = () => {};
 
 const PORT = process.env.PORT || 3000;
 
@@ -33,6 +35,8 @@ async function bootstrap() {
   await require("./services/residentWebAccess").initializeResidentWebAccess();
   await require("./services/residentWebAccess").reportDesignatedAdmin();
   await Promise.all([require("./models/PushDevice").createIndexes(), require("./models/PushDelivery").createIndexes()]);
+  // Notification indexes (including the SMS outbox one) are built by initializeImmunization above.
+  await require("./models/SmsMessage").createIndexes();
   await seedAdmin();
   verifyTransport();
 }
@@ -44,7 +48,9 @@ function attachShutdownHandlers(server) {
     stopImmunizationReminders();
     void stopImmunizationInstantSync();
     stopPushWorker();
+    stopSmsWorker();
     stopDeviceRetention();
+    stopNationalHolidaySync();
     void stopRealtime();
     server.close(() => process.exit(0));
     setTimeout(() => process.exit(0), 10000).unref();
@@ -85,7 +91,11 @@ async function startServer() {
   // Appointments follow account links, registrations and schedule verification at once, not on the timer.
   stopImmunizationInstantSync = require("./services/immunization/instantSync").startImmunizationInstantSync();
   stopPushWorker = require("./services/notification/pushWorker").startPushWorker();
+  // Texts appointment changes and reminders. Off unless SMS_MODE is set (see config/sms.js).
+  stopSmsWorker = require("./services/sms/smsWorker").startSmsWorker();
   stopDeviceRetention = require("./services/device/deviceRetention").startDeviceRetentionScheduler();
+  // Philippine national holidays from the public feed; staff add local ones and Eid by hand.
+  stopNationalHolidaySync = require("./services/holiday/nationalHolidaySync").startNationalHolidaySync();
   server.listen(PORT, "0.0.0.0", () => {
     logger.info(`Server running on port ${PORT}`);
   });

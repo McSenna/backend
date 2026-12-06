@@ -2,6 +2,7 @@
 
 const { getModuleForAction, getLogTypeForAction } = require("./logClassification");
 const { parseUserAgent } = require("./requestContext");
+const { presentSmsDetails } = require("./smsLogDetails");
 
 const DEVICE_FIELDS = [
   "installId", "platform", "deviceType", "brand", "manufacturer", "modelRaw", "modelName", "deviceName",
@@ -37,7 +38,7 @@ const deviceTexts = (log) => {
   };
 };
 
-const serializeLog = (log) => {
+const serializeLog = (log, { recipientNames } = {}) => {
   const user = log.userId && typeof log.userId === "object" ? log.userId : null;
   const { device, browser } = deviceTexts(log);
 
@@ -60,6 +61,7 @@ const serializeLog = (log) => {
     device,
     browser,
     deviceInfo: serializeDevice(log),
+    sms: presentSmsDetails(log, recipientNames),
     userName: user?.fullname || (log.role === "system" ? "System" : "Unknown User"),
     userEmail: user?.email || "",
     userId: user?._id || log.userId || null,

@@ -74,7 +74,26 @@ console.log = (...args) => {
   realLog(...args);
 };
 
+// Made-up ID photos printed with the registration's details, drawn once in main().
+let idPhotos = {};
+const drawIdPhotos = async () => {
+  const { idCardPhoto, asDataUri } = require("../fixtures/idCardImage");
+  const printed = {
+    lastName: "FIXTURE",
+    givenNames: "TEST",
+    middleName: "EMAIL",
+    birthDate: "JUNE 15, 1995",
+    idNumber: "1234-5678-9012-7777",
+    address: "PUROK 3, RIZAL STREET, MASLOG",
+  };
+  const [front, back] = await Promise.all([idCardPhoto({}, printed), idCardPhoto({ blur: 1 }, printed)]);
+  idPhotos = { idDocument: asDataUri(front), idDocumentBack: asDataUri(back) };
+};
+
 const registration = (email, emailVerificationToken) => ({
+  ...idPhotos,
+  idType: "philsys",
+  idNumber: "1234-5678-9012-7777",
   firstName: "Test",
   middleName: "Email",
   surname: "Fixture",
@@ -187,8 +206,10 @@ const main = async () => {
   });
 
   try {
+    await drawIdPhotos();
     await run();
   } finally {
+    await backendRequire("./services/idCheck/ocrEngine").closeWorker();
     await new Promise((resolve) => server.close(resolve));
     await backendRequire("mongoose").disconnect().catch(() => undefined);
     await mongo.stop();

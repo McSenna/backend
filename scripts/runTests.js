@@ -11,7 +11,8 @@ const files = fs.readdirSync(dir).filter((name) => name.endsWith(".test.js")).so
 // dotenv never overrides a variable that is already set, so blanking these keeps the
 // real key in .env away from the tests. Fixtures use invented addresses, and a real
 // send to one bounces and hurts the sender's reputation.
-const env = { ...process.env, BREVO_API_KEY: "", BREVO_SENDER_EMAIL: "" };
+// SMS is pinned off with no key for the same reason: fixtures use invented numbers.
+const env = { ...process.env, BREVO_API_KEY: "", BREVO_SENDER_EMAIL: "", SMS_MODE: "off", SMS_API_KEY: "", SMS_SENDER_NAME: "" };
 
 const failed = [];
 for (const name of files) {

@@ -5,6 +5,7 @@ const { pushStatusHistory } = require("../../models/Appointment");
 const { conflict, notFound } = require("../../utils/AppError");
 const { ERROR_CODES } = require("../../utils/errorCodes");
 const { withBookingDayLock } = require("../appointment/dayLock");
+const { assertNotHoliday } = require("../holiday/holidayStore");
 const { buildRescheduleNotifications } = require("../residentAppointment/rescheduleNotice");
 const { emailRescheduled } = require("../residentAppointment/changeEmail");
 const {
@@ -34,6 +35,7 @@ const moveToFirstOpen = async ({ appointmentId, residentId, actorRole, categoryK
     if (!appointment) throw notFound("Appointment not found.", ERROR_CODES.APPOINTMENT_NOT_FOUND);
     assertOwnership(appointment, residentId, actorRole, "reschedule");
     assertStatusAllows(appointment, RESCHEDULABLE_STATUSES, "rescheduled");
+    await assertNotHoliday(dayStart, session);
 
     const booked = await loadBookedOnDay(categoryKey, dayStart, session);
     const [slotStart] = openStarts({ categoryKey, dayStart, booked, now, excludeAppointmentId: String(appointment._id) });
@@ -78,7 +80,7 @@ const rescheduleWeeklyByResident = async ({ req, appointment, residentId, actorR
 
   const serviceLabel = serviceLabelOf(categoryKey);
   const labels = formatSlotLabels(updated.slotStart);
-  await notify(buildRescheduleNotifications({ appointment: updated, serviceLabel, labels, staffId }), "resident-reschedule");
+  await notify(buildRescheduleNotifications({ appointment: updated, serviceLabel, labels, staffId, previousSlotStart, actorRole }), "resident-reschedule");
   void emailRescheduled({ appointmentId: updated._id, previousSlotStart, actorId: residentId });
 
   logAction({

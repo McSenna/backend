@@ -102,7 +102,8 @@ const tokensMatch = (candidate, stored) => {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 };
 
-const consumeEmailVerification = async ({ email: rawEmail, verificationToken }) => {
+/** The verified, unused record for this email and token, or the reason it cannot be used. */
+const findUsableVerification = async ({ email: rawEmail, verificationToken }) => {
   const email = normalizeEmail(rawEmail);
 
   if (!verificationToken) {
@@ -130,10 +131,20 @@ const consumeEmailVerification = async ({ email: rawEmail, verificationToken }) 
     throw notVerified("Email verification failed. Please verify your email again.");
   }
 
-  record.consumedAt = new Date();
-  await record.save();
+  return record;
+};
 
+/** Refuses an unverified email without using the verification up. */
+const assertEmailVerification = async (input) => {
+  await findUsableVerification(input);
   return true;
 };
 
-module.exports = { confirmEmailVerification, consumeEmailVerification };
+const consumeEmailVerification = async (input) => {
+  const record = await findUsableVerification(input);
+  record.consumedAt = new Date();
+  await record.save();
+  return true;
+};
+
+module.exports = { confirmEmailVerification, assertEmailVerification, consumeEmailVerification };

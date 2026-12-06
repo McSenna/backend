@@ -6,6 +6,7 @@ const { conflict, notFound } = require("../../utils/AppError");
 const { ERROR_CODES } = require("../../utils/errorCodes");
 const { assertNoSameDayBooking } = require("../appointment/bookingCommit");
 const { withBookingDayLock } = require("../appointment/dayLock");
+const { assertNotHoliday } = require("../holiday/holidayStore");
 const { dayLockKey } = require("../immunization/weeklyBooking");
 const { buildRescheduleNotifications } = require("../residentAppointment/rescheduleNotice");
 const { emailRescheduled } = require("../residentAppointment/changeEmail");
@@ -33,6 +34,7 @@ const moveToChosenStart = ({ appointmentId, residentId, actorRole, categoryKey, 
     if (!appointment) throw notFound("Appointment not found.", ERROR_CODES.APPOINTMENT_NOT_FOUND);
     assertOwnership(appointment, residentId, actorRole, "reschedule");
     assertStatusAllows(appointment, RESCHEDULABLE_STATUSES, "rescheduled");
+    await assertNotHoliday(dayStart, session);
 
     if (appointment.slotStart && new Date(appointment.slotStart).getTime() === slotStartDate.getTime()) {
       throw conflict("That is already your appointment time. Please choose a different time.", ERROR_CODES.SLOT_UNAVAILABLE);
@@ -70,7 +72,7 @@ const rescheduleRegularByResident = async ({ req, appointment, residentId, actor
 
   const serviceLabel = serviceLabelOf(categoryKey);
   const labels = formatSlotLabels(updated.slotStart);
-  await notify(buildRescheduleNotifications({ appointment: updated, serviceLabel, labels, staffId }), "resident-reschedule");
+  await notify(buildRescheduleNotifications({ appointment: updated, serviceLabel, labels, staffId, previousSlotStart, actorRole }), "resident-reschedule");
   void emailRescheduled({ appointmentId: updated._id, previousSlotStart, actorId: residentId });
 
   logAction({

@@ -3,6 +3,8 @@
 const Appointment = require("../../models/Appointment");
 const { hasConflict } = require("../../utils/slotAvailability");
 const { SLOT_OCCUPYING_STATUSES } = require("../queueScope");
+const { holidayCovering } = require("../holiday/holidayRules");
+const { listHolidaysBetween } = require("../holiday/holidayStore");
 const { addDays, dayKeyOf, endOfPosition, positionStarts, upcomingDays } = require("./weeklyCalendar");
 
 /**
@@ -43,7 +45,11 @@ const groupByDay = (rows) => {
  * how many positions are left.
  */
 const listWeeklyDays = async (categoryKey, { excludeAppointmentId = null, now = new Date() } = {}) => {
-  const days = upcomingDays(categoryKey, now);
+  const serviceDays = upcomingDays(categoryKey, now);
+  if (!serviceDays.length) return [];
+  // A holiday is left out like a past day: it is never offered, and booking it is refused under the lock.
+  const holidays = await listHolidaysBetween(dayKeyOf(serviceDays[0]), dayKeyOf(serviceDays[serviceDays.length - 1]));
+  const days = serviceDays.filter((day) => !holidayCovering(holidays, dayKeyOf(day)));
   if (!days.length) return [];
 
   const rows = await Appointment.find({

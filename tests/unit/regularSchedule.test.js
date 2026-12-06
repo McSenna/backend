@@ -63,6 +63,10 @@ const saturday = positionStarts(BP, dayStartOf(SAT));
 check("24 possible slots on a Saturday", saturday.length === 24, `${saturday.length}`);
 check("Saturday runs 8:00 to 11:50 only", clock(saturday[0]) === "08:00" && clock(saturday.at(-1)) === "11:50");
 
+console.log("\nSunday closure");
+check("Sunday is closed with no slots", day(SUN).status === DAY_STATUS.CLOSED && day(SUN).totalSlots === 0 && day(SUN).openSlots === 0);
+check("booking a Sunday is refused", /only available on/.test(start(SUN, "09:00")?.message ?? ""));
+
 console.log("\nStart times the schedule refuses");
 for (const [time, why] of [["12:00", "noon (lunch)"], ["12:30", "inside lunch"], ["16:00", "closing time"], ["07:50", "before opening"], ["08:05", "off the 10-minute interval"], ["15:55", "off-interval near closing"]]) {
   const error = start(MON, time);
@@ -101,19 +105,14 @@ check("a fully booked day is full, not closed", day(MON, fullDay).status === DAY
 
 console.log("\nWhat the API tells the app");
 const summary = scheduleSummary(BP, FRIDAY_BEFORE);
-check("the summary lists every weekday including Sunday", summary.weekdays.map((w) => w.weekday).join() === "0,1,2,3,4,5,6");
-check("weekdays have two windows, Sunday and Saturday have one", summary.weekdays[0].windows.length === 1 && summary.weekdays[5].windows.length === 2 && summary.weekdays[6].windows.length === 1);
+check("the summary lists Monday to Saturday", summary.weekdays.map((w) => w.weekday).join() === "1,2,3,4,5,6");
+check("weekdays have two windows, Saturday one", summary.weekdays[0].windows.length === 2 && summary.weekdays[5].windows.length === 1);
 check("no booking horizon is invented", summary.bookingHorizonWeeks === null && summary.lastBookableDate === null);
 check("today is the app-timezone date", summary.today === "2026-11-06");
 const slot = toSlot(BP, at(MON, "13:20"));
 check("a slot carries its wall-clock time and half of day", slot.time === "13:20" && slot.period === "afternoon" && new Date(slot.end) - new Date(slot.start) === 600000);
 check("a far-future month is still bookable (no horizon)", day("2027-03-01", [], FRIDAY_BEFORE).status === DAY_STATUS.OPEN);
 check("month keys outside 2000 to 2100 are refused", monthStartOf("2026-11") !== null && monthStartOf("2026-13") === null && monthStartOf("9999-01") === null);
-
-console.log("\nSunday BP Checking availability");
-check("Sunday is open with 24 morning slots", day(SUN).status === DAY_STATUS.OPEN && day(SUN).totalSlots === 24 && day(SUN).openSlots === 24);
-check("booking a Sunday 9:00 slot is accepted", start(SUN, "09:00") === null);
-check("Sunday booking closes at 11:50", clock(positionStarts(BP, dayStartOf(SUN)).at(-1)) === "11:50");
 
 console.log(`\nResults: ${passed} passed, ${failed} failed.`);
 process.exit(failed > 0 ? 1 : 0);

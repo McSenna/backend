@@ -6,6 +6,8 @@ const { listOpenStarts } = require("../../utils/slotAvailability");
 const { SLOT_OCCUPYING_STATUSES } = require("../queueScope");
 const { missionDurationFor } = require("./slotService");
 const { isServiceDay } = require("./serviceDayRules");
+const { dayKeyOfDate, holidayCovering } = require("../holiday/holidayRules");
+const { listHolidaysBetween } = require("../holiday/holidayStore");
 
 const startOfToday = () => {
   const date = new Date();
@@ -69,11 +71,16 @@ const listBookableSchedules = async ({ categoryKey, excludeAppointmentId = null 
       .sort({ date: 1 })
       .lean()
   ).filter((mission) => isServiceDay(categoryKey, mission.date));
+  if (!missions.length) return [];
 
-  const bookedByMission = await loadBookedForMissions(missions.map((mission) => mission._id));
+  // A mission left on a day later made a holiday keeps its visits but takes no new ones.
+  const holidays = await listHolidaysBetween(dayKeyOfDate(missions[0].date), dayKeyOfDate(missions[missions.length - 1].date));
+  const bookable = missions.filter((mission) => !holidayCovering(holidays, dayKeyOfDate(mission.date)));
+
+  const bookedByMission = await loadBookedForMissions(bookable.map((mission) => mission._id));
   const nowTime = Date.now();
 
-  return missions.map((mission) =>
+  return bookable.map((mission) =>
     buildScheduleOption({
       mission,
       booked: bookedByMission.get(String(mission._id)) ?? [],

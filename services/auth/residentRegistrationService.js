@@ -9,9 +9,11 @@ const { normalizeProfilePhoto } = require("../../utils/profilePhoto");
 const { badRequest, conflict } = require("../../utils/AppError");
 const { ERROR_CODES } = require("../../utils/errorCodes");
 const { resolveRegistrationProfile } = require("./registrationProfile");
-const { consumeEmailVerification } = require("./emailVerificationConfirm");
+const { assertEmailVerification, consumeEmailVerification } = require("./emailVerificationConfirm");
 const { createResidentAccount } = require("./registrationDecision");
 const { runMasterListCheck } = require("../masterList/masterListMatcher");
+const { saveGovernmentIdDocument, deleteIdDocumentFile } = require("../storageService");
+const { verifyRegistrationId } = require("../idCheck/registrationIdCheck");
 
 const resolvePhoto = (body) => {
   const incoming = body.profilePhoto ?? body.profileImage ?? body.photo ?? "";
@@ -60,6 +62,11 @@ const notifyResidentVerified = (user) =>
     "Failed to notify resident of automatic verification"
   );
 
+// One ID number on two live registrations is a sign of a borrowed or shared ID.
+// No number read means nothing to compare; older records hold "" and must never count.
+const isIdNumberInUse = async (idNumberHash) =>
+  Boolean(idNumberHash) && Boolean(await ResidentVerification.exists({ idNumberHash, verificationStatus: { $ne: "rejected" } }));
+
 const submitResidentRegistration = async (body) => {
   const profile = resolveRegistrationProfile(body ?? {});
   const profilePhoto = resolvePhoto(body);
@@ -69,13 +76,34 @@ const submitResidentRegistration = async (body) => {
     throw conflict("An account with this email already exists.", ERROR_CODES.EMAIL_EXISTS);
   }
 
-  await consumeEmailVerification({
-    email: profile.email,
-    verificationToken: body?.emailVerificationToken,
-  });
+  const emailProof = { email: profile.email, verificationToken: body?.emailVerificationToken };
+  // Cheap refusals first: an unverified email never reaches the ID reader.
+  await assertEmailVerification(emailProof);
 
-  // Registration no longer asks for a government ID. Older app builds may
-  // still send one; it is ignored and never stored (data minimisation).
+  const frontInput = body?.idDocument;
+  const backInput = body?.idDocumentBack;
+  if (!frontInput) throw badRequest("The front of your ID is required.", ERROR_CODES.VALIDATION_ERROR);
+  if (!backInput) throw badRequest("The back of your ID is required.", ERROR_CODES.VALIDATION_ERROR);
+  const idVerificationMode = body?.idVerificationMode === "extract" ? "extract" : "manual";
+
+  // Before the email code is used up, so a photo to retake or a mismatch to fix
+  // does not make the resident verify their email again.
+  const idResult = await verifyRegistrationId(body);
+  const idCheck = { ...idResult.idCheck, duplicateIdNumber: await isIdNumberInUse(idResult.idNumberHash) };
+  if (idCheck.duplicateIdNumber) idCheck.reviewRequested = true;
+
+  await consumeEmailVerification(emailProof);
+
+  let idFront = null;
+  let idBack = null;
+  try {
+    idFront = await saveGovernmentIdDocument(frontInput, "id-front");
+    idBack = await saveGovernmentIdDocument(backInput, "id-back");
+  } catch (error) {
+    if (idFront) await deleteIdDocumentFile(idFront.filePath);
+    throw error;
+  }
+
   const initialCheck = await runMasterListCheck({
     profile,
     dateOfBirthInput: body?.dateOfBirth || body?.birthdate,
@@ -83,14 +111,38 @@ const submitResidentRegistration = async (body) => {
 
   await PendingRegistration.deleteMany({ email: profile.email });
 
-  const { user, decision, masterListCheck } = await createResidentAccount({
-    accountFields: { ...profile, role: "resident", profilePhoto },
-    masterListCheck: initialCheck,
-  });
+  let userAndDecision;
+  try {
+    userAndDecision = await createResidentAccount({
+      accountFields: { ...profile, role: "resident", profilePhoto },
+      masterListCheck: initialCheck,
+      idVerified: idCheck.status === "verified" && !idCheck.duplicateIdNumber,
+    });
+  } catch (error) {
+    await deleteIdDocumentFile(idFront.filePath);
+    await deleteIdDocumentFile(idBack.filePath);
+    throw error;
+  }
+
+  const { user, decision, masterListCheck } = userAndDecision;
 
   const verification = await ResidentVerification.create({
     user: user._id,
     ...decision.verificationFields,
+    idFilePath: idFront.filePath,
+    idFileName: idFront.fileName,
+    idMimeType: idFront.mimeType,
+    idFileSize: idFront.fileSize,
+    idBackFilePath: idBack.filePath,
+    idBackFileName: idBack.fileName,
+    idBackMimeType: idBack.mimeType,
+    idBackFileSize: idBack.fileSize,
+    idVerificationMode,
+    idType: idResult.idType,
+    idTypeName: idResult.idTypeName,
+    idNumberHash: idResult.idNumberHash,
+    idNumberLast4: idResult.idNumberLast4,
+    idCheck,
     masterListCheck,
   });
 
@@ -102,6 +154,7 @@ const submitResidentRegistration = async (body) => {
     verification,
     verified: decision.verified,
     masterListOutcome: masterListCheck.outcome,
+    idCheckStatus: idCheck.status,
   };
 };
 

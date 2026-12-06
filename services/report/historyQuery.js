@@ -1,0 +1,101 @@
+"use strict";
+
+const { CONSULTATION_CATEGORIES } = require("../../config/consultationCategories");
+const { badRequest } = require("../../utils/AppError");
+
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+const PAGE_SIZES = [25, 50];
+const TIMEZONE = "Asia/Manila";
+
+// A day key names a real calendar day: "2026-02-30" parses in some engines, so it must round-trip.
+const readDay = (value, label) => {
+  const raw = String(value ?? "").trim();
+  if (!raw) return "";
+  const parsed = DATE_ONLY.test(raw) ? new Date(`${raw}T00:00:00Z`) : null;
+  if (!parsed || Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== raw) {
+    throw badRequest(`${label} must be a date like 2026-11-26.`);
+  }
+  return raw;
+};
+
+const readCategory = (value) => {
+  const raw = String(value ?? "").trim();
+  if (!raw || raw === "all") return "";
+  if (!CONSULTATION_CATEGORIES.some((category) => category.key === raw)) {
+    throw badRequest("Service is not one of the health center's services.");
+  }
+  return raw;
+};
+
+const readWhole = (value, fallback) => {
+  const raw = String(value ?? "").trim();
+  return /^\d+$/.test(raw) && Number(raw) >= 1 ? Math.min(Number(raw), 100000) : fallback;
+};
+
+/** The filters and page of a history request. Throws 400 for a malformed date or an unknown service. */
+const readHistoryQuery = (query = {}) => {
+  const from = readDay(query.from, "The start date");
+  const to = readDay(query.to, "The end date");
+  if (from && to && from > to) throw badRequest("The start date must be on or before the end date.");
+  const limit = Number(query.limit);
+  return {
+    from,
+    to,
+    category: readCategory(query.category),
+    page: readWhole(query.page, 1),
+    limit: PAGE_SIZES.includes(limit) ? limit : PAGE_SIZES[0],
+  };
+};
+
+/**
+ * The day an appointment belongs to in the history, the same rule as the
+ * dashboard's appointments report: its slot, else its mission day, else when it
+ * was completed. A request still waiting in the queue has no visit time yet, so
+ * it is filed under the day it was made. Days are health center (Manila) days.
+ */
+const REPORT_AT = {
+  $cond: [
+    { $eq: ["$status", "pending"] },
+    "$createdAt",
+    { $ifNull: ["$slotStart", { $ifNull: ["$mission.date", { $ifNull: ["$completedAt", "$createdAt"] }] }] },
+  ],
+};
+
+/** Matching appointments with `mission`, `reportAt` and `day` added, before any sort or page. */
+const historyPipeline = ({ from, to, category }) => {
+  const dayRange = {};
+  if (from) dayRange.$gte = from;
+  if (to) dayRange.$lte = to;
+
+  return [
+    ...(category ? [{ $match: { consultationType: category } }] : []),
+    { $lookup: { from: "mission_schedules", localField: "missionSchedule", foreignField: "_id", as: "mission" } },
+    { $addFields: { mission: { $arrayElemAt: ["$mission", 0] } } },
+    { $addFields: { reportAt: REPORT_AT } },
+    { $addFields: { day: { $dateToString: { format: "%Y-%m-%d", date: "$reportAt", timezone: TIMEZONE } } } },
+    ...(from || to ? [{ $match: { day: dayRange } }] : []),
+  ];
+};
+
+// Only what the report shows. Resident contact details, notes and reasons stay in the database.
+const ROW_FIELDS = {
+  day: 1,
+  reportAt: 1,
+  status: 1,
+  consultationType: 1,
+  slotStart: 1,
+  slotEnd: 1,
+  createdAt: 1,
+  completedAt: 1,
+  childName: 1,
+  resident: 1,
+  completedBy: 1,
+  assignedBy: 1,
+  missionDate: "$mission.date",
+  missionCreatedBy: "$mission.createdBy",
+};
+
+// Newest day first; within a day, in the order the visits happen. _id keeps ties stable across pages.
+const ROW_SORT = { day: -1, reportAt: 1, _id: 1 };
+
+module.exports = { readHistoryQuery, historyPipeline, ROW_FIELDS, ROW_SORT, PAGE_SIZES, TIMEZONE };

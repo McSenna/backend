@@ -5,8 +5,10 @@ const { pushStatusHistory } = require("../../models/Appointment");
 const { conflict } = require("../../utils/AppError");
 const { ERROR_CODES } = require("../../utils/errorCodes");
 const { withBookingDayLock } = require("../appointment/dayLock");
+const { holidayCovering } = require("../holiday/holidayRules");
+const { assertNotHoliday, listHolidaysBetween } = require("../holiday/holidayStore");
 const { byPriorityThenCreated, tagPendingAppointments } = require("../triage/triagePriority");
-const { endOfPosition, upcomingDays, weeklySlotKey } = require("./weeklyCalendar");
+const { dayKeyOf, endOfPosition, upcomingDays, weeklySlotKey } = require("./weeklyCalendar");
 const { parseBookableDay } = require("./weeklyRequest");
 const { dayLockKey, fullDayConflict } = require("./weeklyBooking");
 const { loadBookedOnDay, openStarts } = require("./weeklySlots");
@@ -31,10 +33,18 @@ const assertNextInLine = async (appointment) => {
   }
 };
 
+/** The search for "the first day with room" passes over holidays; a named holiday is refused under the lock. */
+const daysWithoutHolidays = async (days) => {
+  if (!days.length) return days;
+  const holidays = await listHolidaysBetween(dayKeyOf(days[0]), dayKeyOf(days[days.length - 1]));
+  return days.filter((day) => !holidayCovering(holidays, dayKeyOf(day)));
+};
+
 const placeOnDay = ({ appointmentId, categoryKey, dayStart, staffId, now }) =>
   withBookingDayLock(dayLockKey(categoryKey, dayStart), async (session) => {
     const current = await Appointment.findById(appointmentId).session(session);
     if (!current || current.status !== "pending") throw conflict(STALE_MESSAGE, ERROR_CODES.INVALID_STATUS_TRANSITION);
+    await assertNotHoliday(dayStart, session);
 
     const booked = await loadBookedOnDay(categoryKey, dayStart, session);
     const [slotStart] = openStarts({ categoryKey, dayStart, booked, now });
@@ -77,7 +87,7 @@ const placePendingWeekly = async ({ appointment, payload = {}, staffId, now = ne
   const categoryKey = appointment.consultationType;
   const named = payload.appointmentDate ? parseBookableDay(categoryKey, payload.appointmentDate, now) : null;
 
-  for (const dayStart of named ? [named] : upcomingDays(categoryKey, now)) {
+  for (const dayStart of named ? [named] : await daysWithoutHolidays(upcomingDays(categoryKey, now))) {
     const placed = await placeOnDay({ appointmentId: appointment._id, categoryKey, dayStart, staffId, now });
     if (placed) return placed;
     if (named) throw fullDayConflict(categoryKey, dayStart);

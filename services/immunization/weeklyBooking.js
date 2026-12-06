@@ -8,6 +8,7 @@ const { conflict } = require("../../utils/AppError");
 const { ERROR_CODES } = require("../../utils/errorCodes");
 const { findEarlierBooking } = require("../appointment/bookingReplay");
 const { withBookingDayLock } = require("../appointment/dayLock");
+const { assertNotHoliday } = require("../holiday/holidayStore");
 const { addDays, dayKeyOf, endOfPosition } = require("./weeklyCalendar");
 const { loadBookedOnDay, openStarts } = require("./weeklySlots");
 const { escapeRegex } = require("../../utils/escapeRegex");
@@ -59,6 +60,7 @@ const commitWeeklyBooking = ({ request, resident, requestKey, now }) =>
     const replay = await findEarlierBooking(resident._id, requestKey, session);
     if (replay) return { appointment: replay, replayed: true };
 
+    await assertNotHoliday(request.dayStart, session);
     await assertChildNotBooked({ residentId: resident._id, request, session });
 
     const { categoryKey, dayStart } = request;

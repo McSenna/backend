@@ -88,6 +88,8 @@ const buildSearchFilter = async (search) => {
     { description: regex },
     { resource: regex },
     ...(matchingUserIds.length ? [{ userId: { $in: matchingUserIds } }] : []),
+    // A text's entry names its recipient by account id only, so a name search finds it here.
+    ...(matchingUserIds.length ? [{ "metadata.sms.recipientId": { $in: matchingUserIds.map(String) } }] : []),
   ];
 };
 

@@ -31,6 +31,7 @@ const DAY_STATUS = Object.freeze({
   CLOSED: "closed",
   PAST: "past",
   BEYOND: "beyond",
+  HOLIDAY: "holiday",
 });
 
 const pad = (n) => String(n).padStart(2, "0");
@@ -89,16 +90,27 @@ const toSlot = (categoryKey, start) => ({
   period: start.getHours() < 12 ? "morning" : "afternoon",
 });
 
-const describeDay = ({ categoryKey, dayStart, booked, now, excludeAppointmentId = null }) => {
+/**
+ * A holiday closes a day that has not passed, whatever the weekday, so the
+ * calendar can say why; a past day stays "past". `holiday` comes from the
+ * holidays collection (services/holiday), which this pure module never reads.
+ */
+const closureWithHoliday = (categoryKey, dayStart, now, holiday) => {
   const closure = dayClosure(categoryKey, dayStart, now);
-  const open = openStartsOn({ categoryKey, dayStart, booked, now, excludeAppointmentId });
-  return {
+  return holiday && closure !== DAY_STATUS.PAST ? DAY_STATUS.HOLIDAY : closure;
+};
+
+const describeDay = ({ categoryKey, dayStart, booked, now, excludeAppointmentId = null, holiday = null }) => {
+  const closure = closureWithHoliday(categoryKey, dayStart, now, holiday);
+  const open = closure ? [] : openStartsOn({ categoryKey, dayStart, booked, now, excludeAppointmentId });
+  const day = {
     dateKey: dayKeyOf(dayStart),
     status: closure ?? (open.length ? DAY_STATUS.OPEN : DAY_STATUS.FULL),
     openSlots: open.length,
-    totalSlots: closure === DAY_STATUS.CLOSED ? 0 : positionStarts(categoryKey, dayStart).length,
+    totalSlots: closure === DAY_STATUS.CLOSED || closure === DAY_STATUS.HOLIDAY ? 0 : positionStarts(categoryKey, dayStart).length,
     open,
   };
+  return closure === DAY_STATUS.HOLIDAY ? { ...day, holidayName: holiday.name } : day;
 };
 
 /** What the app needs to explain the schedule; every value comes from the category config. */

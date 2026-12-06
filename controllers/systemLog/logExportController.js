@@ -52,7 +52,7 @@ exports.exportSystemLogs = asyncHandler(async (req, res) => {
     .populate("userId", "fullname email")
     .lean();
 
-  const csv = [CSV_HEADER.join(","), ...logs.map(serializeLog).map(toCsvRow)].join("\n");
+  const csv = [CSV_HEADER.join(","), ...logs.map((log) => serializeLog(log)).map(toCsvRow)].join("\n");
   const filename = `system-logs-${new Date().toISOString().slice(0, 10)}.csv`;
 
   res.setHeader("Content-Type", "text/csv; charset=utf-8");

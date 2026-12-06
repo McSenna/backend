@@ -13,7 +13,14 @@ const BULK_THRESHOLD = 20;
 
 const EVERYONE = ["resident", ...STAFF_ROLES].map(roleRoom);
 
-const publish = async (changes) => {
+// The push and SMS workers mark each notice as handled. Nothing a reader sees changes,
+// so those writes are not news to the inbox and are not broadcast.
+const OUTBOX_KEYS = new Set(["pushQueued", "smsQueued", "updatedAt"]);
+const isOutboxOnly = (change) =>
+  change.action === "updated" && change.updatedKeys.length > 0 && change.updatedKeys.every((key) => OUTBOX_KEYS.has(key));
+
+const publish = async (allChanges) => {
+  const changes = allChanges.filter((change) => !isOutboxOnly(change));
   const { liveIds, deletedIds, actionOf } = splitChanges(changes);
 
   if (liveIds.length > 0) {

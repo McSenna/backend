@@ -7,6 +7,7 @@ const { ERROR_CODES } = require("../../utils/errorCodes");
 const { assertNoSameDayBooking } = require("../appointment/bookingCommit");
 const { findEarlierBooking } = require("../appointment/bookingReplay");
 const { withBookingDayLock } = require("../appointment/dayLock");
+const { assertNotHoliday } = require("../holiday/holidayStore");
 const { dayLockKey } = require("../immunization/weeklyBooking");
 const { endOfPosition, weeklySlotKey } = require("../immunization/weeklyCalendar");
 const { loadBookedOnDay } = require("./availability");
@@ -46,6 +47,7 @@ const commitRegularBooking = ({ request, resident, requestKey, now }) =>
     if (replay) return { appointment: replay, replayed: true };
 
     const { categoryKey, dayStart, slotStartDate } = request;
+    await assertNotHoliday(dayStart, session);
     await assertNoSameDayBooking({ residentId: resident._id, categoryKey, slotStartDate, session });
     await assertStillOpen({ categoryKey, dayStart, start: slotStartDate, session });
 

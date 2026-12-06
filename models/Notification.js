@@ -21,6 +21,18 @@ const NotificationSchema = new mongoose.Schema(
       default: null,
     },
     pushQueued: { type: Boolean, default: false, select: false },
+    // SMS outbox flag, like pushQueued. Rows written before SMS existed lack it and are never texted.
+    smsQueued: { type: Boolean, default: false, select: false },
+    // What only the writer of the notice knows: the slot before the change, and whether the
+    // resident made the change themselves (they need no text about their own action).
+    sms: {
+      type: new mongoose.Schema(
+        { previousSlotStart: { type: Date, default: null }, selfService: { type: Boolean, default: false } },
+        { _id: false }
+      ),
+      default: undefined,
+      select: false,
+    },
     dedupeKey: { type: String, default: undefined },
     immunizationBabyId: { type: mongoose.Schema.Types.ObjectId, ref: "Baby", default: null },
     immunizationReminderId: { type: mongoose.Schema.Types.ObjectId, ref: "ImmunizationReminder", default: null },
@@ -46,6 +58,7 @@ const NotificationSchema = new mongoose.Schema(
 );
 
 NotificationSchema.index({ pushQueued: 1, createdAt: 1 }, { partialFilterExpression: { pushQueued: false } });
+NotificationSchema.index({ smsQueued: 1, createdAt: 1 }, { partialFilterExpression: { smsQueued: false } });
 NotificationSchema.index({ dedupeKey: 1 }, { unique: true, partialFilterExpression: { dedupeKey: { $type: "string" } } });
 NotificationSchema.index({ recipient: 1, isRead: 1, createdAt: -1 });
 NotificationSchema.index({ recipient: 1, createdAt: -1, _id: -1 });

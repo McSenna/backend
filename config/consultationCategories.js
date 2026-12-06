@@ -2,9 +2,8 @@
 
 const { immunizationWeekday, WEEKDAY_NAMES } = require("./immunizationDay");
 
-// Prenatal runs Sunday through Saturday except the immunization weekday,
-// with Sunday explicitly retained as an exception for resident prenatal booking.
-const PRENATAL_BASE_WEEKDAYS = [0, 1, 2, 3, 4, 5, 6];
+// Prenatal runs the health center's working days except the immunization weekday.
+const PRENATAL_BASE_WEEKDAYS = [1, 2, 3, 4, 5, 6];
 
 const CONSULTATION_CATEGORIES = [
   {
@@ -33,27 +32,25 @@ const CONSULTATION_CATEGORIES = [
     // (2026-11-07). The resident picks the date and time, as for BP checking.
     scheduling: "weekly",
     residentPicksTime: true,
-    // Sunday remains available for prenatal even if the immunization weekday
-    // also falls on Sunday. Otherwise the immunization weekday stays closed.
+    // Date#getDay() numbering: Monday to Saturday except the immunization day.
+    // Sunday remains closed.
     get serviceWeekdays() {
       const immunizationDay = immunizationWeekday();
-      return PRENATAL_BASE_WEEKDAYS.filter((day) => day !== immunizationDay || day === 0);
+      return PRENATAL_BASE_WEEKDAYS.filter((day) => day !== immunizationDay);
     },
     get closedWeekdayReasons() {
       const day = immunizationWeekday();
-      if (day === 0) return {};
       return {
         [day]: `Prenatal appointments are unavailable on ${WEEKDAY_NAMES[day]}s because the midwife is assigned to immunization services. Please choose another available day.`,
       };
     },
     // 20-minute visits: 08:00 to 12:00 and 13:00 to 16:00 on regular days;
-    // Sunday has one 08:00 to 12:00 window.
+    // Saturday is a half day.
     serviceWindows: [
       { start: "08:00", end: "12:00" },
       { start: "13:00", end: "16:00" },
     ],
     serviceWindowsByWeekday: {
-      0: [{ start: "08:00", end: "12:00" }],
       6: [{ start: "08:00", end: "12:00" }],
     },
   },
@@ -107,17 +104,16 @@ const CONSULTATION_CATEGORIES = [
     scheduling: "weekly",
     // The resident picks the date and the start time. Immunization's is assigned.
     residentPicksTime: true,
-    // Sunday is available with the health-center Sunday morning window.
-    serviceWeekdays: [0, 1, 2, 3, 4, 5, 6],
+    // Date#getDay() numbering: Monday to Saturday. Sunday is closed.
+    serviceWeekdays: [1, 2, 3, 4, 5, 6],
     // Starts run every `durationMinutes` from each window's start, and the last
-    // one ends exactly at the window's end: 08:00 to 12:00 Sunday, and 08:00 to
-    // 16:00 on regular weekdays.
+    // one ends exactly at the window's end: 08:00 to 16:00 on weekdays and
+    // 08:00 to 12:00 on Saturday.
     serviceWindows: [
       { start: "08:00", end: "12:00" },
       { start: "13:00", end: "16:00" },
     ],
     serviceWindowsByWeekday: {
-      0: [{ start: "08:00", end: "12:00" }],
       6: [{ start: "08:00", end: "12:00" }],
     },
     // No booking horizon has been set for BP, so any future service day can be

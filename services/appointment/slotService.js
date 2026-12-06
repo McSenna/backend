@@ -14,6 +14,7 @@ const { SLOT_OCCUPYING_STATUSES } = require("../queueScope");
 const { assertServiceDay } = require("./serviceDayRules");
 const { assertMissionService } = require("./missionServiceRules");
 const { withMissionSlotLock } = require("./slotLock");
+const { assertNotHoliday } = require("../holiday/holidayStore");
 
 const STALE_MESSAGE = "This appointment has already been updated. Please refresh and try again.";
 
@@ -116,6 +117,7 @@ const validateAndAssignSlot = async ({
     if (!current || current.status !== appointment.status) {
       throw conflict(STALE_MESSAGE, ERROR_CODES.INVALID_STATUS_TRANSITION);
     }
+    await assertNotHoliday(mission.date, session);
 
     await assertSlotIsAvailable({ appointment: current, mission, slotStartDate, slotEndDate, session });
 
