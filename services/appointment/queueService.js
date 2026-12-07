@@ -23,7 +23,8 @@ const loadPendingQueue = async (visibleKeys) => {
 const staffAppointmentQuery = (filter) =>
   Appointment.find(filter)
     .populate("resident", RESIDENT_QUEUE_FIELDS)
-    .populate("missionSchedule", "date");
+    // Ids only: the doctor app uses them to know whether its user may open the intake.
+    .populate("missionSchedule", "date providers");
 
 // Far above any real horizon (immunization books 8 weeks of 24 positions), so the list
 // matches the overview's upcoming count while a runaway query still stays bounded.

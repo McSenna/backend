@@ -11,6 +11,7 @@ const {
   createNotifications,
 } = require("./notifications");
 const { visitLabels } = require("./visitLabels");
+const { doctorOnDutyLabel } = require("../provider/doctorOnDuty");
 
 const loadScheduledAppointment = (appointmentId) =>
   Appointment.findById(appointmentId)
@@ -19,8 +20,12 @@ const loadScheduledAppointment = (appointmentId) =>
     .populate("missionSchedule")
     .lean();
 
-const buildScheduleDetails = (populated) => {
-  const doctorLabel = populated.assignedBy?.fullname ?? null;
+// A mission visit names the mission's doctor on duty; any other visit keeps naming the staff who scheduled it.
+const doctorLabelOf = async (populated) =>
+  populated.missionSchedule ? doctorOnDutyLabel(populated.missionSchedule) : populated.assignedBy?.fullname ?? null;
+
+const buildScheduleDetails = async (populated) => {
+  const doctorLabel = await doctorLabelOf(populated);
   const appointmentTypeLabel = formatConsultationTypeLabel(populated.consultationType);
   const labels = visitLabels(populated, doctorLabel);
   return {
@@ -66,7 +71,7 @@ const notifyScheduleChange = async ({
   route,
   previousSlotStart = null,
 }) => {
-  const { doctorLabel, appointmentTypeLabel, details, timeLabel } = buildScheduleDetails(populated);
+  const { doctorLabel, appointmentTypeLabel, details, timeLabel } = await buildScheduleDetails(populated);
   const resident = populated.resident;
 
   await createNotifications(

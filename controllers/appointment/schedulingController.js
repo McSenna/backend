@@ -18,6 +18,7 @@ const scheduleHandler = ({ apply, buildPlan, message }) =>
       appointmentId,
       payload: req.body,
       staffId: req.user.userId,
+      actor: req.user,
     });
 
     const populated = await announceScheduleChange({

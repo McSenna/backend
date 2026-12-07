@@ -2,7 +2,6 @@
 
 const Appointment = require("../models/Appointment");
 const MissionSchedule = require("../models/MissionSchedule");
-const User = require("../models/User");
 const { loadMissionQueue, planSlotFor } = require("./triage/missionQueueContext");
 const { announceAutoConfirm } = require("./triage/autoConfirmNotifier");
 const { loadBookedForMission } = require("./appointment/slotService");
@@ -11,6 +10,7 @@ const { QUEUE_ACTIVE_STATUSES } = require("../models/Appointment");
 const { todayBounds } = require("../utils/dateWindow");
 const { dayKeyOfDate } = require("./holiday/holidayRules");
 const { findHolidayOn } = require("./holiday/holidayStore");
+const { doctorOnDutyLabel } = require("./provider/doctorOnDuty");
 
 const normalizeDayStart = (value) => {
   const date = new Date(value);
@@ -90,8 +90,8 @@ const processMissionSchedulePriorityQueue = async (missionScheduleId, { staffId 
   // A mission on a holiday keeps the visits it has, but the queue places nobody new there.
   if (await findHolidayOn(dayKeyOfDate(mission.date))) return { assigned: 0, missionScheduleId, reason: "Holiday" };
 
-  const staffUser = staffId ? await User.findById(staffId).lean() : null;
-  const doctorLabel = staffUser?.fullname ?? null;
+  // The doctor on duty, never whoever happened to trigger this run (often an admin).
+  const doctorLabel = await doctorOnDutyLabel(mission);
   const now = new Date();
   let assigned = 0;
 

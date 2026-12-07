@@ -4,11 +4,13 @@ const { pushStatusHistory } = require("../../models/Appointment");
 const { conflict } = require("../../utils/AppError");
 const { ERROR_CODES } = require("../../utils/errorCodes");
 const { loadAppointmentOrFail } = require("./lookup");
+const { assertRunsService } = require("./serviceOwnership");
 
 const DECLINABLE_STATUSES = ["pending", "confirmed", "rescheduled"];
 
-const declineAppointment = async ({ appointmentId, reason, actorId }) => {
+const declineAppointment = async ({ appointmentId, reason, actorId, actor }) => {
   const appointment = await loadAppointmentOrFail(appointmentId);
+  assertRunsService(actor, appointment.consultationType);
 
   if (appointment.status === "declined") {
     return { appointment, alreadyDeclined: true };

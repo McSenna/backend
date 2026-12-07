@@ -71,6 +71,7 @@ function createApp() {
   app.use("/api", require("./routes/holidayRoutes"));
   app.use("/api", notificationRoutes);
   app.use("/api", userRoutes);
+  app.use("/api", require("./routes/providerRoutes"));
   app.use("/api", profileRoutes);
   app.use("/api", systemLogRoutes);
   app.use("/api", dashboardRoutes);

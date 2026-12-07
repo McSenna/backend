@@ -5,6 +5,7 @@ const { HTTP_STATUS } = require("../../utils/errorCodes");
 const { createSystemLog } = require("../../services/systemLogService");
 const { loadHistoryExport, loadHistoryPage } = require("../../services/report/appointmentHistory");
 const { readHistoryQuery } = require("../../services/report/historyQuery");
+const { loadPatientSummaryPage } = require("../../services/report/patientSummary");
 
 // Rows name patients and the services they came for (RA 10173): never keep a copy in a shared browser's cache.
 const noStore = (res) => res.set("Cache-Control", "no-store");
@@ -13,6 +14,13 @@ const getAppointmentHistory = asyncHandler(async (req, res) => {
   const history = await loadHistoryPage(readHistoryQuery(req.query));
   noStore(res);
   return res.status(HTTP_STATUS.OK).json({ success: true, ...history });
+});
+
+/** Completed visits per patient, each with its own findings and remarks. Same filters and paging as the history. */
+const getPatientSummary = asyncHandler(async (req, res) => {
+  const summary = await loadPatientSummaryPage(readHistoryQuery(req.query));
+  noStore(res);
+  return res.status(HTTP_STATUS.OK).json({ success: true, ...summary });
 });
 
 /**
@@ -43,4 +51,4 @@ const exportAppointmentHistory = asyncHandler(async (req, res) => {
   });
 });
 
-module.exports = { getAppointmentHistory, exportAppointmentHistory };
+module.exports = { getAppointmentHistory, exportAppointmentHistory, getPatientSummary };

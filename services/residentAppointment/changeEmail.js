@@ -11,8 +11,8 @@ const {
 const { getCategory } = require("../../config/consultationCategories");
 
 // Named as the in-app notice for the same change names it ("BP Checking", not "Bp Checking").
-const changeDetails = (appointment, slotStart) => {
-  const { details } = buildScheduleDetails({ ...appointment, slotStart });
+const changeDetails = async (appointment, slotStart) => {
+  const { details } = await buildScheduleDetails({ ...appointment, slotStart });
   return { ...details, appointmentType: getCategory(appointment.consultationType)?.label ?? details.appointmentType };
 };
 
@@ -47,7 +47,7 @@ const emailRescheduled = ({ appointmentId, previousSlotStart, actorId }) =>
       sendAppointmentRescheduledEmail,
       appointment.resident,
       {
-        ...changeDetails(appointment, appointment.slotStart),
+        ...(await changeDetails(appointment, appointment.slotStart)),
         ...(previousSlotStart ? { previousSlot: slotLabel(previousSlotStart) } : {}),
         changedByResident: isOwnChange(appointment, actorId),
       },
@@ -66,7 +66,7 @@ const emailCancelled = ({ appointmentId, previousSlotStart, actorId }) =>
       appointment.resident,
       {
         // The cancellation cleared the slot, so the details name the time it held.
-        ...changeDetails(appointment, previousSlotStart ?? null),
+        ...(await changeDetails(appointment, previousSlotStart ?? null)),
         ...(appointment.cancelReason ? { cancelReason: appointment.cancelReason } : {}),
         changedByResident: isOwnChange(appointment, actorId),
       },

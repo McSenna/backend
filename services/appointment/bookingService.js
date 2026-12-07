@@ -21,13 +21,18 @@ const { commitRegularBooking } = require("../regularSchedule/booking");
 const { notFound } = require("../../utils/AppError");
 const { ERROR_CODES } = require("../../utils/errorCodes");
 
-const MISSION_POPULATE = "date morningStart morningEnd afternoonStart afternoonEnd";
+// Residents see who is on duty by name only; nothing else about the doctor is sent.
+const MISSION_POPULATE = {
+  path: "missionSchedule",
+  select: "date morningStart morningEnd afternoonStart afternoonEnd providers",
+  populate: { path: "providers", select: "fullname" },
+};
 
 const loadBookedAppointment = (id) =>
   Appointment.findById(id)
     .populate("resident", "fullname email dateOfBirth")
     .populate("preferredProvider", "fullname role")
-    .populate("missionSchedule", MISSION_POPULATE)
+    .populate(MISSION_POPULATE)
     .lean();
 
 /**
@@ -126,7 +131,7 @@ const bookAppointment = async ({ residentId, payload = {} }) => {
 // The resident list's row shape, shared with realtime/publishers/appointments.js.
 const residentAppointmentQuery = (filter) =>
   Appointment.find(filter)
-    .populate("missionSchedule", MISSION_POPULATE)
+    .populate(MISSION_POPULATE)
     .populate("preferredProvider", "fullname role")
     .populate("assignedBy", "fullname role")
     .populate("completedBy", "fullname role")

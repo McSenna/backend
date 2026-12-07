@@ -15,6 +15,7 @@ exports.rejectAppointment = asyncHandler(async (req, res) => {
     appointmentId,
     reason: req.body.reason,
     actorId,
+    actor: req.user,
   });
 
   if (result.alreadyDeclined) {

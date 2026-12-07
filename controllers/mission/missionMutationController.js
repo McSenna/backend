@@ -23,6 +23,7 @@ const { notifyStillQueued } = require("../../services/doctorQueue/allocation");
 const { DEFAULT_WINDOWS, assertDateIsFree, logScheduleChange } = require("./missionShared");
 const { assertNotHoliday } = require("../../services/holiday/holidayStore");
 const { dayKeyOf } = require("../../services/immunization/weeklyCalendar");
+const { defaultMissionProviders, readMissionProviders } = require("../../services/provider/doctorOnDuty");
 
 exports.createMissionSchedule = asyncHandler(async (req, res) => {
   const { date } = req.body;
@@ -41,11 +42,13 @@ exports.createMissionSchedule = asyncHandler(async (req, res) => {
   const windows = resolveDayWindows(req.body, DEFAULT_WINDOWS);
   const categories = normalizeCategories(req.body.categories);
   assertCategoriesFitDay(categories, day);
+  const providers = await readMissionProviders(req.body.providers, await defaultMissionProviders(req.user.userId));
 
   const mission = await MissionSchedule.create({
     date: day,
     ...windows,
     categories,
+    providers,
     createdBy: req.user.userId,
   });
 
@@ -59,6 +62,7 @@ exports.createMissionSchedule = asyncHandler(async (req, res) => {
     metadata: {
       date: mission.date ? new Date(mission.date).toISOString() : null,
       categoryCount: (mission.categories || []).length,
+      doctorsOnDuty: providers.length,
     },
   });
 
@@ -90,10 +94,12 @@ exports.updateMissionSchedule = asyncHandler(async (req, res) => {
   const windows = resolveDayWindows(req.body, mission);
   const categories = normalizeCategories(req.body.categories);
   assertCategoriesFitDay(categories, day);
+  const providers = await readMissionProviders(req.body.providers, mission.providers);
 
   mission.date = day;
   Object.assign(mission, windows);
   mission.categories = categories;
+  mission.providers = providers;
   await mission.save();
 
   const updatedMission = await MissionSchedule.findById(mission._id).lean();
@@ -109,7 +115,7 @@ exports.updateMissionSchedule = asyncHandler(async (req, res) => {
     action: "SCHEDULE_UPDATED",
     description: "Mission schedule updated",
     resourceId: String(mission._id),
-    metadata: { date: day ? new Date(day).toISOString() : null },
+    metadata: { date: day ? new Date(day).toISOString() : null, doctorsOnDuty: providers.length },
   });
 
   return res.json({

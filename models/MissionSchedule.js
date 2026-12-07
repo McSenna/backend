@@ -19,6 +19,9 @@ const MissionScheduleSchema = new mongoose.Schema(
     afternoonEnd: { type: String, default: "17:00" },
     categories: { type: [CategoryOnMissionSchema], default: [] },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
+    // The doctor(s) on duty. Named in confirmations and shown to residents; it
+    // changes no capacity or queue order. Empty means "Medical mission team".
+    providers: { type: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }], default: [] },
     notes: { type: String, default: "", maxlength: 2000 },
     // Incremented inside every slot-writing transaction (services/appointment/slotLock.js)
     // so two bookings on the same day conflict and retry instead of double-booking.

@@ -8,6 +8,7 @@ const { badRequest } = require("../../utils/AppError");
 const { ERROR_CODES, HTTP_STATUS } = require("../../utils/errorCodes");
 const { sendPasswordChangedEmail, maskEmailAddress } = require("../../services/mailer");
 const { createSystemLog } = require("../../services/systemLogService");
+const { disconnectOtherSessions } = require("../../realtime/socketServer");
 const {
   INVALID_CODE_MESSAGE,
   normalizeEmail,
@@ -56,13 +57,20 @@ exports.resetPassword = asyncHandler(async (req, res) => {
 
   const request = await loadVerifiedRequest(email, code);
 
-  const user = await User.findById(request.user).select("_id email fullname role");
+  const user = await User.findById(request.user).select("_id email fullname role tokenVersion");
   if (!user) {
     throw badRequest(INVALID_CODE_MESSAGE, ERROR_CODES.OTP_EXPIRED);
   }
 
+  // Recovery means the old password may be in someone else's hands, so every
+  // session opened with it ends in the same save.
   user.password = newPassword;
+  user.tokenVersion = (user.tokenVersion ?? 0) + 1;
   await user.save();
+
+  disconnectOtherSessions(user._id, null).catch((error) => {
+    logger.warn("Live feeds not dropped after account recovery", { errorName: error?.name });
+  });
 
   const changedAt = new Date();
 

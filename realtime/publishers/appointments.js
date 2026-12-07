@@ -5,8 +5,9 @@ const { staffAppointmentQuery } = require("../../services/appointment/queueServi
 const { residentAppointmentQuery } = require("../../services/appointment/bookingService");
 const { withQueueRole } = require("../../services/queueScope");
 const { appointmentForResident } = require("../../services/medicalRecord/residentRecordView");
+const { isIntakeService, withoutIntake } = require("../../services/provider/intakeAccess");
 const { broadcast } = require("../broadcast");
-const { STAFF_ROOM, roleRoom, serviceOwnerRooms, userRoom } = require("../rooms");
+const { STAFF_ROOM, adminRoom, roleRoom, serviceOwnerRooms, userRoom } = require("../rooms");
 const { idOf, splitChanges } = require("./shared");
 
 const publish = async (changes) => {
@@ -21,7 +22,14 @@ const publish = async (changes) => {
 
     // Staff GETs are scoped by service: admins see all, others their own queue.
     for (const row of staffRows) {
-      broadcast("appointment", actionOf(row._id), withQueueRole(row), serviceOwnerRooms(row.consultationType));
+      const action = actionOf(row._id);
+      if (!isIntakeService(row.consultationType)) {
+        broadcast("appointment", action, withQueueRole(row), serviceOwnerRooms(row.consultationType));
+        continue;
+      }
+      // Doctors open a visit's reason and notes through the logged intake read, never from a push.
+      broadcast("appointment", action, withQueueRole(row), [adminRoom()]);
+      broadcast("appointment", action, withQueueRole(withoutIntake(row)), [roleRoom("doctor")]);
     }
     for (const row of await require('../../services/immunization/appointmentAccess').protectedAppointmentRows(residentRows)) {
       broadcast("myAppointment", actionOf(row._id), appointmentForResident(row), [userRoom(idOf(row.resident))]);

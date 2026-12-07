@@ -1,6 +1,7 @@
 "use strict";
 
 const User = require("../../models/User");
+const ProviderProfile = require("../../models/ProviderProfile");
 const { BLOCKED_STATUSES, resolveUserStatus } = require("../../models/User");
 const {
   getCategory,
@@ -23,6 +24,12 @@ const listEligibleProviders = async (serviceKey) => {
     .sort({ fullname: 1 })
     .lean();
 
+  const profiles = await ProviderProfile.find({ user: { $in: staff.map((member) => member._id) } })
+    .select("user displayTitle specialty")
+    .lean();
+  const profileOf = new Map(profiles.map((row) => [String(row.user), row]));
+
+  // Public profile fields only: never email, phone or anything else on the account.
   const providers = staff
     .filter((member) => !BLOCKED_STATUSES.includes(resolveUserStatus(member)))
     .map((member) => ({
@@ -30,6 +37,8 @@ const listEligibleProviders = async (serviceKey) => {
       fullname: member.fullname,
       role: member.role,
       profilePhoto: member.profilePhoto || null,
+      displayTitle: profileOf.get(String(member._id))?.displayTitle ?? "",
+      specialty: profileOf.get(String(member._id))?.specialty ?? null,
     }));
 
   return { roles, providers };

@@ -19,7 +19,7 @@ const serviceLabelOf = (categoryKey) => getCategory(categoryKey)?.label ?? "appo
 
 const loadFullAppointment = (id) =>
   Appointment.findById(id)
-    .populate("missionSchedule", MISSION_POPULATE)
+    .populate({ path: "missionSchedule", select: `${MISSION_POPULATE} providers`, populate: { path: "providers", select: "fullname" } })
     .populate("preferredProvider", "fullname role")
     .populate("assignedBy", "fullname role")
     .populate("completedBy", "fullname role")

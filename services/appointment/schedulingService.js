@@ -11,6 +11,7 @@ const {
   validateAndAssignSlot,
 } = require("./slotService");
 const { loadAppointmentOrFail, loadMissionOrFail } = require("./lookup");
+const { assertRunsService } = require("./serviceOwnership");
 const { assertMissionService } = require("./missionServiceRules");
 const { isWeeklyService } = require("../../config/consultationCategories");
 const { placePendingWeekly } = require("../immunization/weeklyPlacement");
@@ -50,8 +51,9 @@ const assertCategoryMatchesRequest = (appointment, categoryKey) => {
   }
 };
 
-const assignSlot = async ({ appointmentId, payload, staffId }) => {
+const assignSlot = async ({ appointmentId, payload, staffId, actor }) => {
   const appointment = await loadAppointmentOrFail(appointmentId);
+  assertRunsService(actor, appointment.consultationType);
   // A weekly request (immunization) goes on its own schedule, never a mission slot.
   if (isWeeklyService(appointment.consultationType)) {
     return placePendingWeekly({ appointment, payload, staffId });
@@ -83,11 +85,11 @@ const assignSlot = async ({ appointmentId, payload, staffId }) => {
   });
 };
 
-const reassignSlot = async ({ appointmentId, payload, staffId }) => {
+const reassignSlot = async ({ appointmentId, payload, staffId, actor }) => {
   const { missionScheduleId, categoryKey, durationMinutes, slotStart } = payload;
-  assertSlotPayload(payload);
-
   const appointment = await loadAppointmentOrFail(appointmentId);
+  assertRunsService(actor, appointment.consultationType);
+  assertSlotPayload(payload);
   assertMissionService(appointment.consultationType);
   if (!BOOKED_STATUSES.includes(appointment.status)) {
     throw conflict(

@@ -6,6 +6,8 @@ const roleCheck = require("../middleware/roleMiddleware");
 const missionController = require("../controllers/missionController");
 const appointmentController = require("../controllers/appointmentController");
 const medicalRecordController = require("../controllers/medicalRecordController");
+const intakeController = require("../controllers/provider/intakeController");
+const { redactIntakeForDoctors } = require("../middleware/intakeRedaction");
 
 const router = express.Router();
 
@@ -27,28 +29,30 @@ router.post("/appointments", auth, roleCheck(RESIDENT), appointmentController.cr
 router.get("/appointments/booking-options", auth, roleCheck(RESIDENT), appointmentController.getBookingOptions);
 router.get("/appointments/me", auth, roleCheck(RESIDENT), appointmentController.getMyAppointments);
 
-router.get("/appointments/:id/reschedule-options", auth, roleCheck(RESIDENT_OR_STAFF), appointmentController.getRescheduleOptions);
-router.patch("/appointments/:id/reschedule", auth, roleCheck(RESIDENT_OR_STAFF), appointmentController.rescheduleAppointment);
-router.patch("/appointments/:id/cancel", auth, roleCheck(RESIDENT_OR_STAFF), appointmentController.cancelAppointment);
+router.get("/appointments/:id/reschedule-options", auth, redactIntakeForDoctors, roleCheck(RESIDENT_OR_STAFF), appointmentController.getRescheduleOptions);
+router.patch("/appointments/:id/reschedule", auth, redactIntakeForDoctors, roleCheck(RESIDENT_OR_STAFF), appointmentController.rescheduleAppointment);
+router.patch("/appointments/:id/cancel", auth, redactIntakeForDoctors, roleCheck(RESIDENT_OR_STAFF), appointmentController.cancelAppointment);
 
-router.get("/appointments/pending", auth, roleCheck(STAFF_READ), appointmentController.getPendingAppointments);
-router.get("/appointments", auth, roleCheck(STAFF_READ), appointmentController.listAppointments);
+router.get("/appointments/pending", auth, redactIntakeForDoctors, roleCheck(STAFF_READ), appointmentController.getPendingAppointments);
+router.get("/appointments", auth, redactIntakeForDoctors, roleCheck(STAFF_READ), appointmentController.listAppointments);
 router.get("/appointments/overview", auth, roleCheck(STAFF_READ), appointmentController.getQueueOverview);
 router.get("/appointments/analytics/by-category", auth, roleCheck(STAFF_READ), appointmentController.getAnalyticsByCategory);
 router.get("/appointments/suggest-slot", auth, roleCheck(STAFF_ADMIN), appointmentController.suggestSlot);
 
 router.get("/appointments/completion-forms", auth, roleCheck(STAFF_READ), medicalRecordController.getCompletionForms);
 router.get("/appointments/completed", auth, roleCheck(STAFF_READ), medicalRecordController.listCompletedAppointments);
-router.patch("/appointments/:id/processing", auth, roleCheck(CLINICAL_WRITE), medicalRecordController.startProcessing);
-router.post("/appointments/:id/complete", auth, roleCheck(CLINICAL_WRITE), medicalRecordController.completeAppointment);
+// A doctor visit's reason and notes, one visit at a time; doctors on duty and admins only.
+router.get("/appointments/:id/intake", auth, roleCheck(["doctor", "admin"]), intakeController.readIntake);
+router.patch("/appointments/:id/processing", auth, redactIntakeForDoctors, roleCheck(CLINICAL_WRITE), medicalRecordController.startProcessing);
+router.post("/appointments/:id/complete", auth, redactIntakeForDoctors, roleCheck(CLINICAL_WRITE), medicalRecordController.completeAppointment);
 
 router.get("/medical-records/me", auth, roleCheck(RESIDENT), medicalRecordController.getMyMedicalRecords);
 router.post("/medical-records/me/search", auth, roleCheck(RESIDENT), medicalRecordController.searchMyMedicalRecords);
 router.get("/medical-records/:id", auth, medicalRecordController.getMedicalRecord);
 
-router.patch("/appointments/:id/assign", auth, roleCheck(STAFF_ADMIN), appointmentController.assignAppointment);
-router.patch("/appointments/:id/reassign", auth, roleCheck(STAFF_ADMIN), appointmentController.reassignAppointment);
-router.patch("/appointments/:id/reject", auth, roleCheck(STAFF_ADMIN), appointmentController.rejectAppointment);
+router.patch("/appointments/:id/assign", auth, redactIntakeForDoctors, roleCheck(STAFF_ADMIN), appointmentController.assignAppointment);
+router.patch("/appointments/:id/reassign", auth, redactIntakeForDoctors, roleCheck(STAFF_ADMIN), appointmentController.reassignAppointment);
+router.patch("/appointments/:id/reject", auth, redactIntakeForDoctors, roleCheck(STAFF_ADMIN), appointmentController.rejectAppointment);
 
 router.post("/mission-schedule", auth, roleCheck(MISSION_MANAGE), missionController.createMissionSchedule);
 router.get("/mission-schedule", auth, roleCheck(RESIDENT_OR_STAFF), missionController.listMissionSchedules);
