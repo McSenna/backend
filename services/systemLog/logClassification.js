@@ -23,6 +23,7 @@ const MODULE_RULES = [
   { test: /^ACCOUNT_MASTER_/, module: "Master List", logType: "Master List Management" },
   { test: /^SCHEDULE_/, module: "Scheduling", logType: "Schedule Management" },
   { test: /^IMMUNIZATION_(DAY|SETTINGS)_|^VACCINE_SCHEDULE_/, module: "Scheduling", logType: "Schedule Management" },
+  { test: /^BP_FOLLOW_UP_/, module: "Scheduling", logType: "Schedule Management" },
   { test: /^INVENTORY_/, module: "Inventory", logType: "Inventory Management" },
   { test: /^MASTER_RESIDENT/, module: "Master List", logType: "Master List Management" },
 ];
@@ -56,6 +57,9 @@ const WARNING_ACTIONS = new Set([
   "ACCOUNT_MASTER_UNLINKED",
   "SMS_RETRY_SCHEDULED",
   "SMS_SKIPPED",
+  "BP_FOLLOW_UP_ACCESS_DENIED",
+  "BP_FOLLOW_UP_CANCELLED",
+  "BP_FOLLOW_UP_FAILED",
 ]);
 
 const SUCCESS_ACTIONS = new Set([

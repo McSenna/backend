@@ -8,6 +8,7 @@ const asyncHandler = require("../utils/asyncHandler");
 const { notFound } = require("../utils/AppError");
 const { HTTP_STATUS } = require("../utils/errorCodes");
 const { residentRecordFilter } = require("../services/medicalRecord/residentRecordQuery");
+const { PRE_CONSULTATION_STATUS } = require("../config/preConsultation");
 
 const UPCOMING_STATUSES = ["pending", "confirmed", "rescheduled"];
 
@@ -20,7 +21,7 @@ const getResidentDashboard = asyncHandler(async (req, res) => {
   const now = new Date();
 
   const resident = await User.findById(residentId)
-    .select("fullname email profilePhoto role")
+    .select("fullname email profilePhoto role preConsultationStatus")
     .lean();
 
   if (!resident) {
@@ -76,6 +77,11 @@ const getResidentDashboard = asyncHandler(async (req, res) => {
         completedAppointments,
         medicalRecords,
         unreadAnnouncements,
+      },
+      // Only an account that signed up after the form existed is ever "required";
+      // older accounts have no status and read as not due.
+      preConsultation: {
+        due: resident.preConsultationStatus === PRE_CONSULTATION_STATUS.REQUIRED,
       },
       nextAppointment: nextAppointmentRow
         ? {

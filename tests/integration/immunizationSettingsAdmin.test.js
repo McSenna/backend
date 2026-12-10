@@ -56,7 +56,7 @@ const run = async () => {
   assert.equal(asResident.body.settings.weekday, 4, "Thursday until someone changes it");
   assert.equal(asResident.body.settings.impact, undefined, "a resident gets the day only");
   const asOther = await call(otherAdmin, "/immunization/settings");
-  assert.equal(asOther.body.settings.canEdit, false, "another admin reads, never edits");
+  assert.equal(asOther.body.settings.canEdit, undefined, "another admin gets the day only, like every role (2026-12-10)");
   assert.equal((await call(kape, "/immunization/settings")).body.settings.canEdit, true);
 
   // 2. Only the designated admin saves; the refusal is audited.
@@ -116,10 +116,14 @@ const run = async () => {
   assert.ok(visits[0].day >= addDays(born, 42), "still not before six weeks");
   assert.ok((await Notification.countDocuments({ recipient: mother._id, type: "appointment_confirmed" })) > noticesBefore, "the mother hears about the new day");
 
-  // 4. The schedule editor: admins read it with recorded doses; only Kape saves.
-  const view = await call(otherAdmin, "/immunization/schedule");
+  // 4. The schedule editor: since 2026-12-10 it is part of the Kape-only appointment automation
+  // controller, so other admins are refused the read too; Kape reads it with recorded doses.
+  const refusedRead = await call(otherAdmin, "/immunization/schedule");
+  assert.equal(refusedRead.status, 403, JSON.stringify(refusedRead.body));
+  assert.equal(refusedRead.body.code, "APPOINTMENT_AUTOMATION_ADMIN_REQUIRED");
+  const view = await call(kape, "/immunization/schedule");
   assert.equal(view.status, 200, JSON.stringify(view.body));
-  assert.equal(view.body.canEdit, false);
+  assert.equal(view.body.canEdit, true);
   assert.deepEqual([...view.body.schedule.recordedDoses].sort(), ["bcg-1", "hepb-1"]);
   assert.equal((await call(midwife, "/immunization/schedule")).status, 403, "admin screen only");
   const { schedule } = (await call(kape, "/immunization/schedule")).body;

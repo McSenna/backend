@@ -6,6 +6,7 @@ const { isValidOTP } = require("../../utils/validation");
 const { badRequest } = require("../../utils/AppError");
 const { ERROR_CODES } = require("../../utils/errorCodes");
 const { OTP_MAX_VERIFY_ATTEMPTS } = require("./otpDelivery");
+const { NEW_RESIDENT_PRE_CONSULTATION } = require("../../config/preConsultation");
 
 const maxAttemptsError = () =>
   badRequest(
@@ -71,6 +72,7 @@ const createVerifiedResident = (pending) =>
     verified: true,
     role: "resident",
     profilePhoto: pending.profilePhoto || "",
+    ...NEW_RESIDENT_PRE_CONSULTATION,
   });
 
 const verifyRegistrationOtp = async ({ email, otp }) => {

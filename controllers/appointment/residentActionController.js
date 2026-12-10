@@ -7,6 +7,11 @@ const {
   rescheduleAppointmentByResident,
   getRescheduleOptionsForAppointment,
 } = require("../../services/appointment/residentActionService");
+const { appointmentForResident } = require("../../services/medicalRecord/residentRecordView");
+
+// The answer carries the appointment with its linked record populated; the resident's
+// view rule keeps care team notes and audit fields out of it.
+const residentView = (appointment) => (appointment ? appointmentForResident(appointment) : appointment);
 
 exports.cancelAppointment = asyncHandler(async (req, res) => {
   const appointmentId = assertValidObjectId(req.params.id, "appointment");
@@ -25,7 +30,7 @@ exports.cancelAppointment = asyncHandler(async (req, res) => {
     message: result.alreadyCancelled
       ? "Appointment was already cancelled."
       : "Appointment cancelled successfully.",
-    appointment: result.appointment,
+    appointment: residentView(result.appointment),
   });
 });
 
@@ -47,7 +52,7 @@ exports.rescheduleAppointment = asyncHandler(async (req, res) => {
   return res.json({
     success: true,
     message: "Appointment rescheduled successfully.",
-    appointment: result.appointment,
+    appointment: residentView(result.appointment),
   });
 });
 

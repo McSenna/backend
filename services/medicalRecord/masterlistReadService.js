@@ -10,6 +10,7 @@ const { buildMasterlistFilter, serviceScope } = require("./masterlistQuery");
 const { LINKAGE, linkageFor, linkageFilter } = require("./linkageStatus");
 const { ownedServiceKeys, readableServiceKeys } = require("./serviceOwnership");
 const { toMasterlistRow, toMasterlistDetail } = require("./masterlistPresenter");
+const { currentItemNames, withCurrentNames } = require("./dispensedNames");
 
 const ROW_FIELDS = "source serviceType completedAt providerName providerRole provider resident masterResidentId createdBy createdAt updatedAt recordStatus workflowStatus immunizationProgress immunizationBabyId";
 const RESIDENT_FIELDS = "fullname dateOfBirth gender";
@@ -114,7 +115,8 @@ const loadScopedRecord = async (user, id, allowedKeys = readableServiceKeys) => 
 
 const getMasterlistRecord = async (user, id) => {
   const record = await loadScopedRecord(user, id);
-  return toMasterlistDetail(record, await contextFor([record]), user);
+  const [context, names] = await Promise.all([contextFor([record]), currentItemNames(record.itemsGiven)]);
+  return toMasterlistDetail({ ...record, itemsGiven: withCurrentNames(record.itemsGiven, names) }, context, user);
 };
 
 module.exports = {

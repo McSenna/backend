@@ -49,7 +49,22 @@ const AppointmentSchema = new mongoose.Schema(
     childDateOfBirth: { type: Date, default: null },
     // Set on immunization visits the system books from the baby's vaccine schedule.
     // Only these are ever moved, completed or cancelled by that sync.
-    source: { type: String, enum: ["auto_immunization", null], default: null },
+    source: { type: String, enum: ["auto_immunization", "auto_bp_follow_up", null], default: null },
+    // Set on BP checking visits booked by follow-up automation (services/bpFollowUp). `key` is
+    // patient:record:week and unique, so a retried or concurrent run never books a week twice.
+    // A system cancellation clears it so the week can be booked again; a resident's keeps it.
+    bpFollowUp: {
+      type: new mongoose.Schema(
+        {
+          key: { type: String, default: null },
+          record: { type: mongoose.Schema.Types.ObjectId, ref: "MedicalRecord", required: true },
+          period: { type: Number, required: true, min: 1 },
+          configRevision: { type: Number, required: true },
+        },
+        { _id: false }
+      ),
+      default: undefined,
+    },
     // Immunization only: the slot start while the visit holds its position, null
     // once it is cancelled or declined. Unique, so no two active visits share a time.
     immunizationSlotKey: { type: String, default: null },
@@ -119,6 +134,8 @@ AppointmentSchema.index({ missionSchedule: 1, slotStart: 1 });
 
 AppointmentSchema.index({ status: 1, completedAt: -1 });
 AppointmentSchema.index({ immunizationVisitKey: 1 }, { unique: true, partialFilterExpression: { immunizationVisitKey: { $type: "string" } } });
+
+AppointmentSchema.index({ "bpFollowUp.key": 1 }, { unique: true, partialFilterExpression: { "bpFollowUp.key": { $type: "string" } } });
 
 AppointmentSchema.index(
   { immunizationSlotKey: 1 },

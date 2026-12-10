@@ -23,6 +23,7 @@ let stopPushWorker = () => {};
 let stopSmsWorker = () => {};
 let stopDeviceRetention = () => {};
 let stopNationalHolidaySync = () => {};
+let stopBpFollowUp = () => {};
 
 const PORT = process.env.PORT || 3000;
 
@@ -32,6 +33,7 @@ async function bootstrap() {
   await initializeResidentIdentity();
   await migrateMedicalRecordSources();
   await require("./services/immunization/initialize").initializeImmunization();
+  await require("./services/bpFollowUp/initialize").initializeBpFollowUp();
   await require("./services/residentWebAccess").initializeResidentWebAccess();
   await require("./services/residentWebAccess").reportDesignatedAdmin();
   await Promise.all([require("./models/PushDevice").createIndexes(), require("./models/PushDelivery").createIndexes()]);
@@ -51,6 +53,7 @@ function attachShutdownHandlers(server) {
     stopSmsWorker();
     stopDeviceRetention();
     stopNationalHolidaySync();
+    void stopBpFollowUp();
     void stopRealtime();
     server.close(() => process.exit(0));
     setTimeout(() => process.exit(0), 10000).unref();
@@ -96,6 +99,8 @@ async function startServer() {
   stopDeviceRetention = require("./services/device/deviceRetention").startDeviceRetentionScheduler();
   // Philippine national holidays from the public feed; staff add local ones and Eid by hand.
   stopNationalHolidaySync = require("./services/holiday/nationalHolidaySync").startNationalHolidaySync();
+  // Weekly BP follow-ups: re-checked on every BP record, settings or account change, and swept on a timer.
+  stopBpFollowUp = require("./services/bpFollowUp/scheduler").startBpFollowUpAutomation();
   server.listen(PORT, "0.0.0.0", () => {
     logger.info(`Server running on port ${PORT}`);
   });

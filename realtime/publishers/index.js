@@ -16,4 +16,5 @@ module.exports = [
   require("./notifications"),
   require("./systemLogs"),
   ...require("./immunizationSettings"),
+  ...require("./appointmentAutomation"),
 ];

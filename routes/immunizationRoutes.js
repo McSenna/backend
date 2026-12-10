@@ -11,6 +11,7 @@ const clinical = require('../services/immunization/clinicalRecords');
 const daySetting = require('../services/immunization/daySetting');
 const scheduleEditor = require('../services/immunization/scheduleEditor');
 const {requireImmunizationSettingsAdmin,canManageImmunizationSettings} = require('../middleware/immunizationSettingsAdminMiddleware');
+const {requireAppointmentAutomationAdmin} = require('../middleware/appointmentAutomationAdminMiddleware');
 const router = express.Router();
 const write = [auth,roleCheck(['midwife'])];
 const read = [auth,roleCheck(['midwife','resident'])];
@@ -51,17 +52,18 @@ post('/visits/complete',write,async (req,res) => {
 // The midwife's immunization record: load it by baby id, then save one audited edit in one transaction.
 post('/records/view',write,async (req,res) => res.json(await require('../services/immunization/recordEditView').getRecordView(req.user,req.body)));
 post('/records/edit',write,async (req,res) => res.json({success:true,record:await require('../services/immunization/recordEdit').saveRecordEdit(req.user,req.body)}));
-// The immunization day (every signed-in app shows it) and the vaccine schedule. Admins read
-// both; only the designated admin saves (kape, 2026-11-28).
+// The immunization day (every signed-in app shows it) and the vaccine schedule. Only the
+// designated admin saves (kape, 2026-11-28), and since the section became the appointment
+// automation controller (kape, 2026-12-10) only that admin reads the schedule and the impact.
 const settingsAdmin = [auth,roleCheck(['admin']),requireImmunizationSettingsAdmin];
 router.get('/immunization/settings',auth,asyncHandler(async (req,res) => {
-  const isAdmin = req.user.role === 'admin';
-  res.json({settings:await daySetting.settingsView({withImpact:isAdmin,canEdit:isAdmin && canManageImmunizationSettings(req.user)})});
+  const canEdit = req.user.role === 'admin' && canManageImmunizationSettings(req.user);
+  res.json({settings:await daySetting.settingsView({withImpact:canEdit,canEdit})});
 }));
 router.put('/immunization/settings',...settingsAdmin,asyncHandler(async (req,res) => {
   res.json({settings:await daySetting.changeImmunizationDay({req,weekday:req.body?.weekday,revision:req.body?.revision})});
 }));
-router.get('/immunization/schedule',auth,roleCheck(['admin']),asyncHandler(async (req,res) => {
+router.get('/immunization/schedule',auth,roleCheck(['admin']),requireAppointmentAutomationAdmin,asyncHandler(async (req,res) => {
   res.json(await scheduleEditor.readScheduleForAdmin({canEdit:canManageImmunizationSettings(req.user)}));
 }));
 router.put('/immunization/schedule',...settingsAdmin,asyncHandler(async (req,res) => {

@@ -75,6 +75,7 @@ function createApp() {
   app.use("/api", profileRoutes);
   app.use("/api", systemLogRoutes);
   app.use("/api", dashboardRoutes);
+  app.use("/api", require("./routes/preConsultationRoutes"));
   app.use("/api", require("./routes/reportRoutes"));
   app.use("/api", inventoryRoutes);
   app.use("/api", supportTicketRoutes);
@@ -83,6 +84,7 @@ function createApp() {
   app.use("/api", medicalRecordMasterlistRoutes);
 
   app.use("/api", require("./routes/immunizationRoutes"));
+  app.use("/api", require("./routes/appointmentAutomationRoutes"));
 
   app.use("/api", require("./routes/residentWebAccessRoutes"));
 

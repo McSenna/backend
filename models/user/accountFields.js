@@ -3,6 +3,7 @@
 const mongoose = require("mongoose");
 const { VALID_STATUSES } = require("./userStatus");
 const { VERIFICATION_METHODS } = require("../../config/masterList");
+const { PRE_CONSULTATION_STATUS } = require("../../config/preConsultation");
 
 const accountFields = {
   // Null follows the global resident web access setting; allow or block wins over it.
@@ -94,6 +95,15 @@ const accountFields = {
     },
     default: "",
   },
+  // Whether the resident still owes the initial pre-consultation form. Only
+  // sign-up writes "required" (config/preConsultation.js); the empty default
+  // is what every older account reads as, so none of them is ever reminded.
+  preConsultationStatus: {
+    type: String,
+    enum: Object.values(PRE_CONSULTATION_STATUS),
+    default: PRE_CONSULTATION_STATUS.NOT_ASKED,
+  },
+
   // The official master list record this account belongs to, set by the server
   // only. Linking never copies or changes the master record's details.
   masterResidentId: {

@@ -88,6 +88,16 @@ function isMissing(value) {
   return value === undefined || value === null || value === "";
 }
 
+// A reading where the top number is not the higher one is a typing mistake, never a patient's
+// pressure. Only compared once both numbers passed their own range checks.
+function checkBloodPressureOrder(serviceDetails, errors) {
+  const { systolic, diastolic } = serviceDetails;
+  if (typeof systolic !== "number" || typeof diastolic !== "number") return;
+  if (systolic <= diastolic) {
+    errors.push("Systolic must be higher than diastolic. Check both numbers and enter them again.");
+  }
+}
+
 function validateMedicalRecordInput(categoryKey, input, { optionalKeys = [], visitDay = null } = {}) {
   const errors = [];
   const body = input && typeof input === "object" ? input : {};
@@ -112,9 +122,11 @@ function validateMedicalRecordInput(categoryKey, input, { optionalKeys = [], vis
 
   const serviceDetails = {};
   for (const field of getServiceFields(categoryKey)) {
+    if (field.retired) continue;
     const value = read(field, body.serviceDetails?.[field.key]);
     if (value !== undefined) serviceDetails[field.key] = value;
   }
+  checkBloodPressureOrder(serviceDetails, errors);
 
   const followUpRequired = body.followUpRequired === true || body.followUpRequired === "true";
   const followUpField = FOLLOW_UP_FIELDS.find((f) => f.key === "followUpDate");

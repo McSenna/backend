@@ -11,6 +11,7 @@ const {
   VERIFICATION_METHODS,
 } = require("../../config/masterList");
 const { isLinkCollision } = require("../masterList/masterLink");
+const { NEW_RESIDENT_PRE_CONSULTATION } = require("../../config/preConsultation");
 
 const pendingReview = () => ({
   verified: false,
@@ -57,14 +58,14 @@ const createResidentAccount = async ({ accountFields, masterListCheck, idVerifie
   const decision = decideRegistration(masterListCheck, new Date(), { idVerified });
 
   try {
-    const user = await User.create({ ...accountFields, ...decision.userFields });
+    const user = await User.create({ ...accountFields, ...decision.userFields, ...NEW_RESIDENT_PRE_CONSULTATION });
     return { user, decision, masterListCheck };
   } catch (error) {
     if (!isLinkCollision(error)) throw error;
 
     const linkedCheck = { ...masterListCheck, outcome: MATCH_OUTCOMES.ALREADY_LINKED };
     const fallback = pendingReview();
-    const user = await User.create({ ...accountFields, ...fallback.userFields });
+    const user = await User.create({ ...accountFields, ...fallback.userFields, ...NEW_RESIDENT_PRE_CONSULTATION });
     return { user, decision: fallback, masterListCheck: linkedCheck };
   }
 };

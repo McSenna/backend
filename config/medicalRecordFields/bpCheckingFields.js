@@ -16,12 +16,15 @@ const BP_CHECKING_FIELDS = Object.freeze([
     maxLength: 2000,
     helper: "e.g. headache, dizziness, chest discomfort — or none reported.",
   },
+  // Retired 2026-12-10: the classification is worked out from the numbers, never picked. Kept so
+  // records saved before then still read their value in words; forms leave it out, saves drop it.
   {
     key: "readingClassification",
     label: "Reading classification",
     type: "select",
     group: "Patient condition",
     required: false,
+    retired: true,
     options: [
       { value: "normal", label: "Normal" },
       { value: "elevated", label: "Elevated" },
