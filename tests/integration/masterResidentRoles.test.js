@@ -77,22 +77,12 @@ const account = (role) => User.create({
       const caller = role === "resident" ? linked : await account(role);
       const callerHeaders = role === "resident" ? { ...MOBILE } : { "X-Client-Platform": "web" };
       callerHeaders.Authorization = `Bearer ${tokenFor(caller, role === "resident" ? "mobile" : "web")}`;
-      for (const [method, path] of [["POST", BASE], ["PATCH", `${BASE}/${id}`], ["POST", `${BASE}/import`]]) {
-        const body = path.endsWith("import") ? { records: [row("midwife")] } : row("midwife");
+      for (const [method, path] of [["POST", BASE], ["PATCH", `${BASE}/${id}`], ["POST", `${BASE}/import/preview`]]) {
+        const body = path.endsWith("preview") ? {} : row("midwife");
         assert.equal((await request(path, { method, body })).status, 401);
         assert.equal((await request(path, { method, headers: callerHeaders, body })).status, 403);
       }
     }
-    const imported = await request(`${BASE}/import`, { method: "POST", headers,
-      body: { records: [{ ...row("midwife"), firstName: "Imported" }] } });
-    assert.equal(imported.status, 201, JSON.stringify(imported.body));
-    assert.equal((await MasterResident.findOne({ firstName: "Imported" }).lean()).role, "midwife");
-    const beforeImport = await MasterResident.countDocuments();
-    const badImport = await request(`${BASE}/import`, { method: "POST", headers,
-      body: { records: [{ ...row("bhw"), firstName: "Validimport" }, { ...row("admin"), firstName: "Invalidimport" }] } });
-    assert.equal(badImport.status, 400);
-    assert.ok(badImport.body.rowErrors[0].fieldErrors.role);
-    assert.equal(await MasterResident.countDocuments(), beforeImport);
 
     const { migrateResidentRoles } = require("../../services/masterList/residentRoleMigration");
     // Backfill is safe to rerun, and cannot overwrite an assigned role or account.

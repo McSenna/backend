@@ -3,6 +3,7 @@
 const { resolveUserStatus, SIGN_IN_READY_STATUSES } = require("../../models/user/userStatus");
 const { describeAccountAccess, accessView } = require("../residentWebAccess");
 const { statusGroupOf } = require("./accountLifecycle");
+const { isSmsEnabled } = require("../sms/smsPreference");
 
 const staffAccess = (user, policy, status) => {
   const eligible = SIGN_IN_READY_STATUSES.includes(status);
@@ -64,6 +65,7 @@ const serializeUserDetail = (user, policy = null) => ({
   rejection_remarks: user.rejection_remarks || "",
   deactivated_at: user.deactivated_at ?? null,
   platformAccess: describeAccountAccess(user, policy),
+  smsNotificationsEnabled: user.role === "resident" ? isSmsEnabled(user) : null,
 });
 
 module.exports = { serializeUserRow, serializeUserDetail };

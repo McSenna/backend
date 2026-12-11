@@ -131,4 +131,4 @@ const restoreHoliday = async ({ req, id }) => {
   return { ...result, existing: await describeExisting(holiday) };
 };
 
-module.exports = { listHolidays, createHoliday, updateHoliday, deleteHoliday, restoreHoliday, HOLIDAY_MANAGERS: ["doctor", "admin"] };
+module.exports = { listHolidays, createHoliday, updateHoliday, deleteHoliday, restoreHoliday };

@@ -6,7 +6,6 @@ const { migrateResidentIdentities } = require("../../services/masterList/residen
 const { translateDuplicateError, IDENTITY_INDEX } = require("../../services/masterList/residentIdentity");
 const MasterResident = require("../../models/MasterResident");
 const { createMasterResident, updateMasterResident, setMasterResidentActive } = require("../../services/masterList/masterResidentAdmin");
-const { importMasterResidents } = require("../../services/masterList/masterResidentImport");
 const row = (extra = {}) => ({ firstName: "Testa", middleName: "", lastName: "Fixture", suffix: "", dateOfBirth: "1990-04-12", sex: "female", civilStatus: "single", barangay: "Maslog", address: "001 Test Street", ...extra });
 const duplicate = (error) => error.statusCode === 409 && error.code === "DUPLICATE_RESOURCE" && Boolean(error.details?.fieldErrors?.address);
 (async () => {
@@ -31,12 +30,6 @@ const duplicate = (error) => error.statusCode === 409 && error.code === "DUPLICA
     await createMasterResident(row({ masterResidentId: "REG-001", firstName: "Registry" }), null);
     await assert.rejects(createMasterResident(row({ masterResidentId: "REG-001", firstName: "Different" }), null),
       (e) => e.statusCode === 409 && Boolean(e.details?.fieldErrors?.masterResidentId));
-    const before = await MasterResident.countDocuments();
-    await assert.rejects(importMasterResidents([row({ firstName: "Import" }), row({ firstName: " IMPORT " })], null));
-    assert.equal(await MasterResident.countDocuments(), before);
-    const imports = await Promise.allSettled([0, 1].map((n) => importMasterResidents([row({ firstName: `Batch${n}` }), row({ firstName: "Shared" })], null)));
-    assert.equal(imports.filter((r) => r.status === "fulfilled").length, 1);
-    assert.equal(await MasterResident.countDocuments(), before + 2);
     await assert.rejects(createMasterResident(row({ firstName: "" }), null), (e) => e.statusCode === 422);
     const unrelated = Object.assign(new Error("other index"), { code: 11000, keyPattern: { other: 1 } });
     assert.equal(translateDuplicateError(unrelated), unrelated);

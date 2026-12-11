@@ -138,7 +138,7 @@ const stockOf = async (id) => (await InventoryItem.findById(id).lean()).currentS
   console.log("\nMultiple items");
   {
     const a = await makeItem({ name: "Vitamin C", unit: "tablets", stock: 60 });
-    const b = await makeItem({ name: "Tetanus Vaccine", unit: "doses", stock: 12, category: "vaccine" });
+    const b = await makeItem({ name: "Paracetamol Syrup", unit: "bottles", stock: 12 });
     const appt = await makeAppointment(resident, doctor);
 
     const r = await call(ctrl.completeAppointment, {
@@ -155,6 +155,26 @@ const stockOf = async (id) => (await InventoryItem.findById(id).lean()).currentS
     ok("  second deducted", (await stockOf(b.item._id)) === 11);
     const rec = await MedicalRecord.findOne({ appointment: appt._id }).lean();
     ok("  both lines on the record", rec.itemsGiven.length === 2);
+  }
+
+  console.log("\nOnly medicines can be given at completion");
+  for (const category of ["vaccine", "supply", "equipment", "maternal", "other"]) {
+    const med = await makeItem({ name: "Cetirizine", unit: "tablets", stock: 30 });
+    const other = await makeItem({ name: `Not medicine ${category}`, unit: "pieces", stock: 10, category });
+    const appt = await makeAppointment(resident, doctor);
+    const r = await call(ctrl.completeAppointment, {
+      user: asUser(doctor), params: { id: String(appt._id) },
+      body: {
+        medicalRecord: RECORD, inventoryItems: [
+          { inventoryItemId: String(med.item._id), quantity: 2 },
+          { inventoryItemId: String(other.item._id), quantity: 1 },
+        ]
+      },
+    });
+    ok(`a ${category} item is refused`, !r.ok && r.status === 400, `${r.status} ${r.message}`);
+    ok("  medicine untouched", (await stockOf(med.item._id)) === 30);
+    ok(`  ${category} untouched`, (await stockOf(other.item._id)) === 10);
+    ok("  appointment not completed", (await Appointment.findById(appt._id).lean()).status !== "completed");
   }
 
   console.log("\nThe same item sent twice");

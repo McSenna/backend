@@ -1,5 +1,7 @@
 "use strict";
 
+const { HEALTH_STATUS_OPTIONS } = require("./healthStatus");
+
 const FIELD_TYPES = Object.freeze(["text", "textarea", "number", "date", "select", "boolean"]);
 
 const COMMON_FIELDS = Object.freeze([
@@ -45,14 +47,19 @@ const COMMON_FIELDS = Object.freeze([
 ]);
 
 const FOLLOW_UP_FIELDS = Object.freeze([
-  { key: "followUpRequired", label: "Follow-up required", type: "boolean", required: false },
+  {
+    key: "healthStatus",
+    label: "Patient status",
+    type: "select",
+    required: true,
+    options: HEALTH_STATUS_OPTIONS,
+  },
   {
     key: "followUpDate",
     label: "Follow-up date",
     type: "date",
     when: "after_visit",
     required: false,
-    dependsOn: "followUpRequired",
   },
 ]);
 

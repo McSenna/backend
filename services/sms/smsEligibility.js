@@ -3,6 +3,7 @@
 const Appointment = require("../../models/Appointment");
 const MedicalRecord = require("../../models/MedicalRecord");
 const { calendarDayIn } = require("../../utils/businessCalendar");
+const { isSmsEnabled } = require("./smsPreference");
 
 const ACTIVE = new Set(["confirmed", "rescheduled"]);
 const CLOSED = new Set(["cancelled", "declined"]);
@@ -26,4 +27,19 @@ const isStillCurrent = async (sms) => {
   return ACTIVE.has(appointment.status) && sameInstant(appointment.slotStart, sms.slotStart);
 };
 
-module.exports = { isStillCurrent };
+const IMMUNIZATION = "immunization";
+
+/**
+ * Why the resident does not want this text, or null when they do. Checked right before
+ * every send, so turning texts off also stops ones already queued. Turning immunization
+ * reminders off silences the reminder texts for immunization visits too; confirm, move and
+ * cancel texts follow the main switch only.
+ */
+const optOutReason = async (sms, user) => {
+  if (!isSmsEnabled(user)) return "sms_opted_out";
+  if (sms.type !== "appointment_reminder" || user.immunizationRemindersEnabled !== false) return null;
+  const immunization = await Appointment.exists({ _id: sms.appointment, consultationType: IMMUNIZATION });
+  return immunization ? "reminders_off" : null;
+};
+
+module.exports = { isStillCurrent, optOutReason, IMMUNIZATION };

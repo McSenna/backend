@@ -10,7 +10,7 @@ const { calendarDayIn } = require("../../utils/businessCalendar");
 const { commitCompletion } = require("../../services/medicalRecord/completionService");
 const { validateMedicalRecordInput } = require("../../utils/medicalRecordValidation");
 
-const RECORD = { assessment: "Test assessment", serviceDetails: { chiefComplaint: "Test complaint" } };
+const RECORD = { assessment: "Test assessment", healthStatus: "good", serviceDetails: { chiefComplaint: "Test complaint" } };
 
 (async () => {
   const { check, tally } = createChecker();
@@ -79,7 +79,7 @@ const RECORD = { assessment: "Test assessment", serviceDetails: { chiefComplaint
     check("its record was filed", (await MedicalRecord.countDocuments({ appointment: lateToday._id })) === 1);
 
     const past = await visitOn(yesterday, { consultationType: "consultation", serviceDetails: undefined });
-    const pastDone = await complete(past._id, { assessment: "Test", serviceDetails: { reasonForConsultation: "Test reason" } });
+    const pastDone = await complete(past._id, { assessment: "Test", healthStatus: "good", serviceDetails: { reasonForConsultation: "Test reason" } });
     check("yesterday's consultation can be completed", pastDone.status === 201, JSON.stringify(pastDone.body));
 
     console.log("\nExisting rules still apply once the day arrives");

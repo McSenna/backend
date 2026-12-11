@@ -15,23 +15,39 @@ const {
   findSimilarMasterResidents,
   updateMasterResident,
   setMasterResidentStatus,
-  importMasterResidents,
-  previewImportFile,
 } = require("../controllers/masterResidentController");
+const {
+  previewImportFile,
+  reviewImportPreview,
+  importPreviewStatus,
+  discardImportPreview,
+  commitImportPreview,
+} = require("../controllers/masterResidentImportController");
+const { IMPORT_CONFIG } = require("../services/masterList/import/config");
+const { invalidFile } = require("../services/masterList/import/reviewShape");
 
 const router = express.Router();
 const adminOnly = [auth, roleCheck(["admin"])];
 
-const residentImportUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1 } });
+// The file stays in memory and is never written to disk.
+const residentImportUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: IMPORT_CONFIG.maxBytes, files: 1 } });
+const uploadImportFile = (req, res, next) =>
+  residentImportUpload.single("file")(req, res, (error) => {
+    if (!error) return next();
+    return next(error instanceof multer.MulterError && error.code === "LIMIT_FILE_SIZE" ? invalidFile("too_large") : invalidFile("unreadable_file"));
+  });
 
 router.get("/admin/master-residents", ...adminOnly, listMasterResidents);
 router.post("/admin/master-residents", ...adminOnly, createMasterResident);
-router.post("/admin/master-residents/import", ...adminOnly, importMasterResidents);
 router.post("/admin/master-residents/duplicates", ...adminOnly, findSimilarMasterResidents);
 router.get("/admin/master-residents/:id", ...adminOnly, getMasterResident);
 router.patch("/admin/master-residents/:id", ...adminOnly, updateMasterResident);
 router.patch("/admin/master-residents/:id/status", ...adminOnly, setMasterResidentStatus);
-router.post("/admin/master-residents/import/preview", ...adminOnly, residentImportUpload.single("file"), previewImportFile);
+router.post("/admin/master-residents/import/preview", ...adminOnly, uploadImportFile, previewImportFile);
+router.post("/admin/master-residents/import/:previewId/review", ...adminOnly, reviewImportPreview);
+router.get("/admin/master-residents/import/:previewId/status", ...adminOnly, importPreviewStatus);
+router.post("/admin/master-residents/import/:previewId/commit", ...adminOnly, commitImportPreview);
+router.delete("/admin/master-residents/import/:previewId", ...adminOnly, discardImportPreview);
 
 router.delete("/admin/master-residents/:id", ...adminOnly, deleteMasterResident);
 

@@ -2,6 +2,7 @@
 
 const mongoose = require("mongoose");
 const User = require("../../models/User");
+const SmsMessage = require("../../models/SmsMessage");
 
 const SMS_ACTION = /^SMS_/;
 
@@ -13,24 +14,36 @@ const DETAIL_KEYS = [
 
 const smsMetaOf = (log) => (SMS_ACTION.test(String(log.action || "")) ? log.metadata?.sms ?? null : null);
 
+const idsOf = (logs, key) =>
+  [...new Set(logs.map((log) => smsMetaOf(log)?.[key]).filter((id) => mongoose.isValidObjectId(id)))];
+
 /**
- * Names the recipients of the SMS entries on one page, in one query. The entry stores an
- * account id only (Section 9 keeps names out of logs), so the name is looked up as it is read.
+ * What the SMS entries on one page need from elsewhere, in two queries: the recipient's
+ * name and the text's wording. Entries store neither (Section 9 keeps names and message
+ * contents out of logs), so both are read as an admin opens the page.
  */
-const smsRecipientNames = async (logs) => {
-  const ids = [...new Set(logs.map((log) => smsMetaOf(log)?.recipientId).filter((id) => mongoose.isValidObjectId(id)))];
-  if (!ids.length) return new Map();
-  const users = await User.find({ _id: { $in: ids } }).select("fullname").lean();
-  return new Map(users.map((user) => [String(user._id), user.fullname || null]));
+const smsLookups = async (logs) => {
+  const recipientIds = idsOf(logs, "recipientId");
+  const smsIds = idsOf(logs, "smsId");
+  const [users, texts] = await Promise.all([
+    recipientIds.length ? User.find({ _id: { $in: recipientIds } }).select("fullname").lean() : [],
+    smsIds.length ? SmsMessage.find({ _id: { $in: smsIds } }).select("message").lean() : [],
+  ]);
+  return {
+    names: new Map(users.map((user) => [String(user._id), user.fullname || null])),
+    messages: new Map(texts.map((text) => [String(text._id), text.message || null])),
+  };
 };
 
 /** The SMS part of an entry for the admin's details drawer, or null for every other entry. */
-const presentSmsDetails = (log, recipientNames = new Map()) => {
+const presentSmsDetails = (log, lookups = null) => {
   const meta = smsMetaOf(log);
   if (!meta) return null;
   const details = Object.fromEntries(DETAIL_KEYS.map((key) => [key, meta[key] ?? null]));
-  details.recipientName = recipientNames.get(String(meta.recipientId)) ?? null;
+  // Older entries copied the wording; it is always read from the text itself now.
+  details.message = lookups?.messages.get(String(meta.smsId)) ?? null;
+  details.recipientName = lookups?.names.get(String(meta.recipientId)) ?? null;
   return details;
 };
 
-module.exports = { smsRecipientNames, presentSmsDetails };
+module.exports = { smsLookups, presentSmsDetails };

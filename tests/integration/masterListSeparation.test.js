@@ -33,7 +33,8 @@ async function authorization(doctor, resident, recordId) {
     ["GET", BASE],
     ["GET", `${BASE}/${recordId}`],
     ["POST", BASE],
-    ["POST", `${BASE}/import`],
+    ["POST", `${BASE}/import/preview`],
+    ["POST", `${BASE}/import/00000000-0000-0000-0000-000000000000/commit`],
     ["PATCH", `${BASE}/${recordId}`],
     ["PATCH", `${BASE}/${recordId}/status`],
   ];
@@ -101,22 +102,6 @@ async function masterWritesLeaveAccountsAlone(admin, linked) {
   check("an admin can deactivate a record", deactivated.body.record?.isActive === false, json(deactivated));
   const badStatus = await request(`${BASE}/${linkedRecord._id}/status`, { method: "PATCH", headers: asAdmin(admin), body: { active: "no" } });
   check("status must be true or false", badStatus.status === 400);
-
-  const imported = await request(`${BASE}/import`, {
-    method: "POST",
-    headers: asAdmin(admin),
-    body: { records: [officialRow({ masterResidentId: "IMP-1", firstName: "Imported" }), officialRow({ masterResidentId: "IMP-2", firstName: "Second" })] },
-  });
-  check("an admin can import records", imported.status === 201 && imported.body.imported === 2, json(imported));
-
-  const countBefore = await MasterResident.countDocuments();
-  const partial = await request(`${BASE}/import`, {
-    method: "POST",
-    headers: asAdmin(admin),
-    body: { records: [officialRow({ masterResidentId: "IMP-3", firstName: "Third" }), officialRow({ masterResidentId: "IMP-1", firstName: "Imported" }), officialRow({ masterResidentId: "IMP-4", sex: "" })] },
-  });
-  check("one bad row stops the whole import", partial.status === 400 && (await MasterResident.countDocuments()) === countBefore, json(partial));
-  check("the import names the rows to fix", JSON.stringify(partial.body.rowErrors?.map((row) => row.row)) === "[2,3]");
 
   check("no account was created, changed or removed", (await snapshot(User)) === usersBefore);
   const linkedAfter = await User.findById(linked._id).lean();

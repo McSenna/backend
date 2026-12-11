@@ -38,7 +38,7 @@ const deviceTexts = (log) => {
   };
 };
 
-const serializeLog = (log, { recipientNames } = {}) => {
+const serializeLog = (log, { smsLookups } = {}) => {
   const user = log.userId && typeof log.userId === "object" ? log.userId : null;
   const { device, browser } = deviceTexts(log);
 
@@ -61,7 +61,7 @@ const serializeLog = (log, { recipientNames } = {}) => {
     device,
     browser,
     deviceInfo: serializeDevice(log),
-    sms: presentSmsDetails(log, recipientNames),
+    sms: presentSmsDetails(log, smsLookups),
     userName: user?.fullname || (log.role === "system" ? "System" : "Unknown User"),
     userEmail: user?.email || "",
     userId: user?._id || log.userId || null,

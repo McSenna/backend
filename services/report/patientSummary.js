@@ -38,7 +38,7 @@ const RECORD_LOOKUP = {
     let: { id: "$medicalRecord" },
     pipeline: [
       { $match: { $expr: { $eq: ["$_id", "$$id"] }, deletedAt: null } },
-      { $project: { _id: 0, findings: 1, diagnosis: 1, assessment: 1, recommendations: 1 } },
+      { $project: { _id: 0, findings: 1, diagnosis: 1, assessment: 1, recommendations: 1, healthStatus: 1, followUpRequired: 1 } },
     ],
     as: "record",
   },

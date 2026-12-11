@@ -2,7 +2,7 @@
 
 // Appointment history report: who was in charge, who the patient is, and how a request's filters are read.
 const { dayInChargeOf, inChargeOf, patientOf } = require("../../services/report/historyRules");
-const { readHistoryQuery } = require("../../services/report/historyQuery");
+const { readHistoryQuery, manilaToday } = require("../../services/report/historyQuery");
 
 let passed = 0;
 let failed = 0;
@@ -63,7 +63,11 @@ check("only a name leaves the server", Object.keys(patientOf({ resident: { ...pa
 
 console.log("\nReading the filters");
 const defaults = readHistoryQuery({});
-check("no filters means every date and service, page 1 of 25", defaults.from === "" && defaults.to === "" && defaults.category === "" && defaults.page === 1 && defaults.limit === 25);
+const today = manilaToday();
+check("no filters means every service up to today, page 1 of 25", defaults.from === "" && defaults.to === today && defaults.category === "" && defaults.page === 1 && defaults.limit === 25);
+check("an end after today stops at today", readHistoryQuery({ to: "2999-01-01" }).to === today);
+check("a start after today becomes a today-only range", (() => { const q = readHistoryQuery({ from: "2999-01-01", to: "2999-02-01" }); return q.from === today && q.to === today; })());
+check("Manila's today is its own calendar day", manilaToday(new Date("2026-12-10T16:30:00Z")) === "2026-12-11" && manilaToday(new Date("2026-12-10T15:30:00Z")) === "2026-12-10");
 const parsed = readHistoryQuery({ from: "2026-11-01", to: "2026-11-30", category: "immunization", page: "3", limit: "50" });
 check("dates, service, page and size are kept", parsed.from === "2026-11-01" && parsed.to === "2026-11-30" && parsed.category === "immunization" && parsed.page === 3 && parsed.limit === 50);
 check("'all' services means no service filter", readHistoryQuery({ category: "all" }).category === "");

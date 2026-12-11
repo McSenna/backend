@@ -15,8 +15,6 @@ const {
   setMasterResidentActive,
 } = require("../services/masterList/masterResidentAdmin");
 const { findSimilarResidents } = require("../services/masterList/similarResidents");
-const { importMasterResidents } = require("../services/masterList/masterResidentImport");
-const { previewImportFile } = require("../services/masterList/masterResidentFileImport");
 
 const adminIdOf = (req) => req.user?.userId || req.user?._id;
 
@@ -94,26 +92,6 @@ exports.setMasterResidentStatus = asyncHandler(async (req, res) => {
     message: record.isActive ? "Master list record is active." : "Master list record deactivated.",
     record,
   });
-});
-
-exports.importMasterResidents = asyncHandler(async (req, res) => {
-  const { imported } = await importMasterResidents(req.body?.records, adminIdOf(req));
-  await logRecordAction(req, "MASTER_RESIDENTS_IMPORTED", `Admin imported ${imported} master list records`, {
-    count: imported,
-  });
-  return res
-    .status(HTTP_STATUS.CREATED)
-    .json({ success: true, message: `${imported} master list records imported.`, imported });
-});
-
-exports.previewImportFile = asyncHandler(async (req, res) => {
-  let mapping;
-  if (typeof req.body?.mapping === "string") {
-    try { mapping = JSON.parse(req.body.mapping); } catch (_) { mapping = undefined; }
-  }
-
-  const result = await previewImportFile(req.file, mapping);
-  return res.status(HTTP_STATUS.OK).json({ success: true, ...result });
 });
 
 exports.deleteMasterResident = asyncHandler(async (req, res) => {

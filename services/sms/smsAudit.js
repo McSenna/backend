@@ -47,7 +47,8 @@ const idOf = (value) => (value ? String(value._id ?? value) : null);
 /**
  * The details an admin needs to follow one text. Section 9 keeps names, visit reasons and
  * record IDs out of logs: the recipient is an account id (named only when an admin reads
- * the entry), the number is masked, and the message itself carries only a date and time.
+ * the entry) and the number is masked. The wording is not copied either; the drawer reads
+ * it from the text's own record when an admin opens the entry.
  */
 const detailsOf = (sms, extra) => ({
   smsId: idOf(sms._id),
@@ -55,7 +56,6 @@ const detailsOf = (sms, extra) => ({
   status: extra.status ?? sms.status,
   recipientId: idOf(sms.recipient),
   phone: maskPhone(extra.phone ?? sms.phone),
-  message: sms.message ?? null,
   appointmentId: idOf(sms.appointment),
   provider: extra.provider ?? (sms.provider || null),
   providerMessageId: extra.providerMessageId ?? sms.providerMessageId ?? null,

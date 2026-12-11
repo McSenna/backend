@@ -5,7 +5,7 @@ const User = require("../../models/User");
 const logger = require("../../utils/logger");
 const { toE164PhMobile } = require("../../utils/validation/identityValidators");
 const { SmsProviderError, messageFor } = require("./providers/providerError");
-const { isStillCurrent } = require("./smsEligibility");
+const { isStillCurrent, optOutReason } = require("./smsEligibility");
 const { logSmsStatus, logSmsStep } = require("./smsAudit");
 
 const MAX_ATTEMPTS = 5;
@@ -46,9 +46,14 @@ const releaseAbandoned = async (now) => {
   }
 };
 
+/** The number to text, or why there is none: inactive account, opted out (skipped), or a bad number. */
 const recipientPhone = async (job) => {
-  const user = await User.findById(job.recipient).select("phone status verified").lean();
+  const user = await User.findById(job.recipient)
+    .select("phone status verified smsNotificationsEnabled immunizationRemindersEnabled")
+    .lean();
   if (!user || User.BLOCKED_STATUSES.includes(User.resolveUserStatus(user))) return { phone: "", code: "account_inactive" };
+  const optOut = await optOutReason(job, user);
+  if (optOut) return { phone: "", code: optOut, skip: true };
   const phone = toE164PhMobile(user.phone);
   return phone ? { phone, code: null } : { phone: "", code: "invalid_phone" };
 };
@@ -72,7 +77,8 @@ const deliver = async (job, { mode, provider, providerError, now }) => {
   if (!(await isStillCurrent(job))) {
     return settle(job, { status: "skipped", errorCode: "appointment_changed", errorMessage: messageFor("appointment_changed") });
   }
-  const { phone, code } = await recipientPhone(job);
+  const { phone, code, skip } = await recipientPhone(job);
+  if (code && skip) return settle(job, { status: "skipped", errorCode: code, errorMessage: messageFor(code) });
   if (code) return fail(job, code, now);
   if (mode !== "live") {
     return settle(job, { phone, status: "skipped", errorCode: "sending_off", errorMessage: messageFor("sending_off") });

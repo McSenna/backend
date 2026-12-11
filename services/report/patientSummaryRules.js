@@ -6,8 +6,12 @@
  *
  * Most services: the visit's medical record.
  * - Findings: the record's "Findings" field. Many visits leave it empty, because
- *   only "Assessment" is required, so the diagnosis and then the assessment stand
- *   in, and `source` says which field the text came from.
+ *   only "Assessment" is required, so the assessment stands in, and `source` says
+ *   which field the text came from. The diagnosis has its own column, so it never
+ *   stands in here.
+ * - Diagnosis: the record's "Diagnosis" field.
+ * - Health status: the record's patient status (Good / For monitoring / Needs
+ *   follow-up); records from before statuses read follow-up yes as Needs follow-up.
  * - Remarks: the record's "Recommendations" ("what the patient should do next").
  *   Staff-only "Notes" are never sent.
  *
@@ -17,7 +21,9 @@
  * - Remarks: the doses' remarks, else the record's recommendations.
  */
 
-const FINDINGS_FIELDS = ["findings", "diagnosis", "assessment"];
+const { HEALTH_STATUSES } = require("../../config/medicalRecordFields/healthStatus");
+
+const FINDINGS_FIELDS = ["findings", "assessment"];
 
 const textOf = (value) => (typeof value === "string" ? value.trim() : "");
 const unique = (items) => [...new Set(items.filter(Boolean))];
@@ -27,6 +33,15 @@ const findingsOf = (record) => {
   if (!record || typeof record !== "object") return null;
   const source = FINDINGS_FIELDS.find((field) => textOf(record[field]));
   return source ? { text: textOf(record[source]), source } : null;
+};
+
+const diagnosisOf = (record) => (record && typeof record === "object" ? textOf(record.diagnosis) || null : null);
+
+/** The saved patient status; an older record's follow-up yes reads as Needs follow-up, no stays blank. */
+const healthStatusOf = (record) => {
+  if (!record || typeof record !== "object") return null;
+  if (HEALTH_STATUSES.includes(record.healthStatus)) return record.healthStatus;
+  return record.followUpRequired === true ? "needs_follow_up" : null;
 };
 
 const remarksOf = (record) => (record && typeof record === "object" ? textOf(record.recommendations) || null : null);
@@ -77,6 +92,8 @@ const presentVisit = (visit, labels = new Map()) => {
     status: typeof visit.status === "string" && visit.status ? visit.status : "completed",
     hasRecord: Boolean(visit.record) || doses.length > 0,
     findings: vaccines ?? findingsOf(visit.record),
+    diagnosis: diagnosisOf(visit.record),
+    healthStatus: healthStatusOf(visit.record),
     reactions: reactionsOf(doses),
     remarks: doseRemarksOf(doses) ?? remarksOf(visit.record),
   };
@@ -91,4 +108,4 @@ const presentPatient = (group, labels = new Map()) => ({
   visits: (group.visits ?? []).map((visit) => presentVisit(visit, labels)),
 });
 
-module.exports = { findingsOf, remarksOf, doseLabelsOf, vaccineFindingsOf, presentVisit, presentPatient, FINDINGS_FIELDS };
+module.exports = { findingsOf, diagnosisOf, healthStatusOf, remarksOf, doseLabelsOf, vaccineFindingsOf, presentVisit, presentPatient, FINDINGS_FIELDS };

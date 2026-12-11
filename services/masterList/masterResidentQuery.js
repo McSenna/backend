@@ -40,7 +40,16 @@ const purokFilter = (purok) => {
   return { address: new RegExp(pattern, "i") };
 };
 
-const buildMasterResidentFilter = ({ search = "", status = "active", role = "all", civilStatus = "all", purok = "all" } = {}) => {
+// "View in masterlist" after an import shows only that import's residents.
+const batchFilter = (importBatchId) => {
+  if (importBatchId === undefined || importBatchId === "") return {};
+  if (typeof importBatchId !== "string" || !/^IMP-[0-9A-F]{12}$/.test(importBatchId)) {
+    throw badRequest("That import could not be found.", ERROR_CODES.VALIDATION_ERROR);
+  }
+  return { importBatchId };
+};
+
+const buildMasterResidentFilter = ({ search = "", status = "active", role = "all", civilStatus = "all", purok = "all", importBatchId } = {}) => {
   if (typeof status !== "string" || !Object.hasOwn(STATUS_FILTERS, status)) {
     throw badRequest("Choose all, active, or inactive for the record status.", ERROR_CODES.VALIDATION_ERROR);
   }
@@ -54,7 +63,7 @@ const buildMasterResidentFilter = ({ search = "", status = "active", role = "all
   const roleFilter = role === "all" ? {} : {
     role: role === "resident" ? { $in: ["resident", null, ""] } : role,
   };
-  return { deletedAt: null, ...STATUS_FILTERS[status], ...roleFilter, ...civilFilter, ...purokFilter(purok), ...searchFilter(search) };
+  return { deletedAt: null, ...STATUS_FILTERS[status], ...roleFilter, ...civilFilter, ...purokFilter(purok), ...batchFilter(importBatchId), ...searchFilter(search) };
 };
 
 const SORTS = {

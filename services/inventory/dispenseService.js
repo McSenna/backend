@@ -2,14 +2,14 @@
 
 const InventoryItem = require("../../models/InventoryItem");
 const { FACILITY_NAME } = require("../../config/inventoryMovements");
-const { notFound } = require("../../utils/AppError");
+const { badRequest, notFound } = require("../../utils/AppError");
 const { allocateAndDecrement } = require("./fefoAllocator");
 const { lockItem, recordMovements } = require("./movementRecorder");
 
 const itemLabel = (item) =>
   `${item.name}${item.specification ? ` (${item.specification})` : ""}`;
 
-const loadDispensableItem = async (itemId, session) => {
+const loadDispensableItem = async (itemId, session, allowedCategories) => {
   const itemQuery = InventoryItem.findOne({ _id: itemId, isActive: true });
   if (session) itemQuery.session(session);
   const item = await itemQuery;
@@ -17,6 +17,11 @@ const loadDispensableItem = async (itemId, session) => {
   if (!item) {
     throw notFound(
       "One of the selected items is no longer available in the inventory. Remove it and try again."
+    );
+  }
+  if (allowedCategories && !allowedCategories.includes(item.category)) {
+    throw badRequest(
+      `${itemLabel(item)} is not a medicine. Only medicines can be recorded as given here. Remove it and try again.`
     );
   }
   return item;
@@ -60,13 +65,14 @@ const buildRecordEntry = ({ item, allocations, created }) => {
   };
 };
 
-const dispenseItems = async ({ requests, actor, context, session = null }) => {
+// allowedCategories limits which kinds of stock a caller may hand out; omitted, any active item can be dispensed.
+const dispenseItems = async ({ requests, actor, context, session = null, allowedCategories = null }) => {
   if (!Array.isArray(requests) || requests.length === 0) return [];
 
   const results = [];
 
   for (const request of requests) {
-    const item = await loadDispensableItem(request.itemId, session);
+    const item = await loadDispensableItem(request.itemId, session, allowedCategories);
     await lockItem(item._id, session);
 
     const { allocations, item: updatedItem } = await allocateAndDecrement({

@@ -250,4 +250,5 @@ module.exports = {
   MASTER_FIXTURES,
   MOBILE,
   summary: () => ({ passed, failed, failures }),
+  apiUrl: () => baseUrl,
 };

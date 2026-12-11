@@ -19,7 +19,7 @@ function check(label, condition, detail) {
 }
 
 const reading = (serviceType, serviceDetails) =>
-  validateMedicalRecordInput(serviceType, { assessment: "Seen.", serviceDetails });
+  validateMedicalRecordInput(serviceType, { assessment: "Seen.", healthStatus: "good", serviceDetails });
 
 const ORDER_MESSAGE = "Systolic must be higher than diastolic.";
 const namesOrder = (result) => result.errors.some((error) => error.startsWith(ORDER_MESSAGE));

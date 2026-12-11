@@ -24,10 +24,10 @@ const { assertIdentityEnforcement } = require("./residentIdentityReadiness");
 const { buildMasterResidentFilter, readMasterResidentSort } = require("./masterResidentQuery");
 const { countSimilarResidents } = require("./similarResidents");
 
-const listMasterResidents = async ({ search = "", status = "active", role = "all", civilStatus = "all", purok = "all", sort = "name_asc", page, limit } = {}) => {
+const listMasterResidents = async ({ search = "", status = "active", role = "all", civilStatus = "all", purok = "all", importBatchId, sort = "name_asc", page, limit } = {}) => {
   const pageNum = Math.max(1, parseInt(page, 10) || 1);
   const limitNum = Math.min(100, Math.max(1, parseInt(limit, 10) || 20));
-  const filter = buildMasterResidentFilter({ search, status, role, civilStatus, purok });
+  const filter = buildMasterResidentFilter({ search, status, role, civilStatus, purok, importBatchId });
   const ordering = readMasterResidentSort(sort);
 
   const [records, total, active, inactive] = await Promise.all([

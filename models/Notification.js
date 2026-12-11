@@ -23,11 +23,10 @@ const NotificationSchema = new mongoose.Schema(
     pushQueued: { type: Boolean, default: false, select: false },
     // SMS outbox flag, like pushQueued. Rows written before SMS existed lack it and are never texted.
     smsQueued: { type: Boolean, default: false, select: false },
-    // What only the writer of the notice knows: the slot before the change, and whether the
-    // resident made the change themselves (they need no text about their own action).
+    // What only the writer of the notice knows: the slot before the change, for the text.
     sms: {
       type: new mongoose.Schema(
-        { previousSlotStart: { type: Date, default: null }, selfService: { type: Boolean, default: false } },
+        { previousSlotStart: { type: Date, default: null } },
         { _id: false }
       ),
       default: undefined,

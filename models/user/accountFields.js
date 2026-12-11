@@ -15,6 +15,9 @@ const accountFields = {
   // issued before the change stop working everywhere at once.
   tokenVersion: { type: Number, default: 0 },
   immunizationRemindersEnabled: { type: Boolean, default: true },
+  // Appointment text messages. On unless the resident (or an admin for them) turns it off;
+  // accounts made before the switch existed lack the field and read as on.
+  smsNotificationsEnabled: { type: Boolean, default: true },
   immunizationReminderFence: { type: Number, default: 0 },
   verified: {
     type: Boolean,

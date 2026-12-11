@@ -10,6 +10,10 @@ const { conflict, notFound } = require("../../utils/AppError");
 const { ERROR_CODES } = require("../../utils/errorCodes");
 const { dispenseItems } = require("../inventoryService");
 const { assertCompletionDayReached } = require("../appointment/serviceDayRules");
+const { insertCompletionOrders, NONE } = require("../clinicalOrder/completionOrders");
+
+// Only medicines are recorded as given at completion; vaccines go through the immunization checklist.
+const COMPLETION_DISPENSE_CATEGORIES = Object.freeze(["medicine"]);
 
 const buildRecordPayload = ({ appointment, providerId, providerRole, value, completedAt }) => ({
   resident: appointment.resident,
@@ -23,6 +27,7 @@ const buildRecordPayload = ({ appointment, providerId, providerRole, value, comp
   recommendations: value.recommendations,
   notes: value.notes,
   serviceDetails: value.serviceDetails,
+  healthStatus: value.healthStatus,
   followUpRequired: value.followUpRequired,
   followUpDate: value.followUpDate,
   appointmentDate: appointment.slotStart ?? appointment.createdAt,
@@ -52,10 +57,12 @@ const commitCompletion = async ({
   providerId,
   providerRole,
   completedAt,
+  orders = NONE,
 }) => {
   const session = await mongoose.startSession();
   let recordId = null;
   let dispensed = [];
+  let savedOrders = { prescriptions: [], labRequests: [] };
 
   try {
     await session.withTransaction(async () => {
@@ -99,11 +106,20 @@ const commitCompletion = async ({
             serviceLabel: getCategory(appointment.consultationType)?.label || "",
           },
           session,
+          allowedCategories: COMPLETION_DISPENSE_CATEGORIES,
         });
 
         record.itemsGiven = dispensed.map((entry) => entry.recordEntry);
         await record.save({ session });
       }
+
+      savedOrders = await insertCompletionOrders({
+        record,
+        user: { userId: providerId, role: providerRole },
+        orders,
+        now: completedAt,
+        session,
+      });
 
       appointment.status = "completed";
       appointment.completedAt = completedAt;
@@ -118,7 +134,7 @@ const commitCompletion = async ({
     await session.endSession();
   }
 
-  return { recordId, dispensed };
+  return { recordId, dispensed, orders: savedOrders };
 };
 
 module.exports = { commitCompletion };

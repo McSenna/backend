@@ -6,6 +6,7 @@
 module.exports = [
   require("./appointments"),
   require("./medicalRecords"),
+  ...require("./clinicalOrders"),
   require("./missionSchedules"),
   require("./inventory"),
   require("./announcements"),

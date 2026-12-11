@@ -73,7 +73,7 @@ async function scopeAndSummary(staff) {
   console.log("\nLists and counts follow who may read each service (BHW and admin: all)");
   const prenatal = await encode(staff.midwife, {
     ...bpRecord({ serviceType: "prenatal", providerRole: "midwife", visitDate: "2024-05-01" }),
-    record: { assessment: "Normal visit", serviceDetails: {} },
+    record: { assessment: "Normal visit", healthStatus: "good", serviceDetails: {} },
   });
   check("the midwife saves a prenatal record", prenatal.status === 201, json(prenatal));
 
@@ -103,7 +103,7 @@ async function scopeAndSummary(staff) {
   check("the BHW opens a prenatal record", bhwOpen.status === 200, `got ${bhwOpen.status}`);
   const bhwEdit = await request(`/medical-record-masterlist/${prenatalId}`, {
     method: "PATCH",
-    body: { ...bpRecord({ serviceType: "prenatal" }), record: { assessment: "Changed", serviceDetails: {} }, reason: "Typo" },
+    body: { ...bpRecord({ serviceType: "prenatal" }), record: { assessment: "Changed", healthStatus: "good", serviceDetails: {} }, reason: "Typo" },
     headers: as(staff.bhw),
   });
   check("the BHW still cannot edit a prenatal record (403)", bhwEdit.status === 403, json(bhwEdit));
@@ -137,7 +137,7 @@ async function scopeAndSummary(staff) {
 async function editing(staff, record) {
   console.log("\nEdits keep the earlier values");
   const path = `/medical-record-masterlist/${record._id}`;
-  const edit = { ...bpRecord(), record: { notes: "Staff-only note", serviceDetails: { systolic: 128, diastolic: 85, pulseRate: 72 } } };
+  const edit = { ...bpRecord(), record: { notes: "Staff-only note", healthStatus: "good", serviceDetails: { systolic: 128, diastolic: 85, pulseRate: 72 } } };
 
   const noReason = await request(path, { method: "PATCH", body: edit, headers: as(staff.bhw) });
   check("an edit without a reason is refused", [400, 422].includes(noReason.status), json(noReason));

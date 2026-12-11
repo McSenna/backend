@@ -84,6 +84,13 @@ const MasterResidentSchema = new mongoose.Schema(
     updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
     deactivatedAt: { type: Date, default: null },
     deactivatedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+    // Where the record came from. A file import also records its batch, so one
+    // import can be found and audited later.
+    source: { type: String, enum: ["manual", "import"], default: "manual", immutable: true },
+    importBatchId: { type: String, default: null, immutable: true },
+    importedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null, immutable: true },
+    importedAt: { type: Date, default: null, immutable: true },
+    importFileName: { type: String, default: null, maxlength: 255, immutable: true },
     // Derived lookup keys, rebuilt from the official fields on every save.
     // They are never shown and never written back to the official fields.
     matchKeys: {
@@ -109,6 +116,10 @@ MasterResidentSchema.index({
   "matchKeys.lastName": 1,
   "matchKeys.firstName": 1,
 });
+
+// Import duplicate checks look residents up by last name, then birth date.
+MasterResidentSchema.index({ "matchKeys.lastName": 1, dateOfBirth: 1 });
+MasterResidentSchema.index({ importBatchId: 1 }, { partialFilterExpression: { importBatchId: { $type: "string" } } });
 
 MasterResidentSchema.pre("validate", function () {
   if (this.dateOfBirth instanceof Date && !Number.isNaN(this.dateOfBirth.getTime())) {

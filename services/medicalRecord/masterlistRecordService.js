@@ -80,6 +80,7 @@ const createEncodedRecord = async (user, body = {}) => {
   }
 };
 
+// followUpRequired is left out: it follows healthStatus, whose change is logged.
 const EDITABLE_TOP_LEVEL = Object.freeze([
   "completedAt",
   "providerName",
@@ -90,7 +91,7 @@ const EDITABLE_TOP_LEVEL = Object.freeze([
   "diagnosis",
   "recommendations",
   "notes",
-  "followUpRequired",
+  "healthStatus",
   "followUpDate",
 ]);
 

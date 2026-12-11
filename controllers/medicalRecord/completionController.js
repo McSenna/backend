@@ -25,6 +25,9 @@ const {
   buildDispensedSentence,
   buildInventoryTransactions,
 } = require("../../services/medicalRecord/completionSummary");
+const { readCompletionOrders } = require("../../services/clinicalOrder/completionOrders");
+const { logCompletionOrders } = require("../../services/clinicalOrder/orderAudit");
+const { forStaff } = require("../../services/clinicalOrder/orderView");
 
 exports.completeAppointment = asyncHandler(async (req, res) => {
   const id = assertValidObjectId(req.params.id, "appointment");
@@ -48,6 +51,8 @@ exports.completeAppointment = asyncHandler(async (req, res) => {
   }
 
   const { validation, dispense } = validateSubmission(existing.consultationType, req.body);
+  // Read and authorized before anything is written: a refused order completes nothing.
+  const orders = readCompletionOrders(req.user, existing.consultationType, req.body?.orders);
 
   const completedAt = new Date();
   const providerId = req.user.userId;
@@ -59,9 +64,10 @@ exports.completeAppointment = asyncHandler(async (req, res) => {
 
   let recordId = null;
   let dispensed = [];
+  let savedOrders = { prescriptions: [], labRequests: [] };
 
   try {
-    ({ recordId, dispensed } = await commitCompletion({
+    ({ recordId, dispensed, orders: savedOrders } = await commitCompletion({
       appointmentId: id,
       existing,
       validation,
@@ -69,6 +75,7 @@ exports.completeAppointment = asyncHandler(async (req, res) => {
       providerId,
       providerRole,
       completedAt,
+      orders,
     }));
   } catch (error) {
     if (error?.code === 11000) {
@@ -85,6 +92,7 @@ exports.completeAppointment = asyncHandler(async (req, res) => {
   }
 
   const dispensedSummary = buildDispensedSummary(dispensed);
+  logCompletionOrders(req, savedOrders);
 
   void createSystemLog({
     req,
@@ -99,6 +107,7 @@ exports.completeAppointment = asyncHandler(async (req, res) => {
       medicalRecordId: String(recordId),
       residentId: String(existing.resident?._id ?? existing.resident),
       completedAt: completedAt.toISOString(),
+      healthStatus: validation.value.healthStatus,
       followUpRequired: validation.value.followUpRequired,
       itemsDispensed: dispensedSummary,
     },
@@ -112,5 +121,9 @@ exports.completeAppointment = asyncHandler(async (req, res) => {
     appointment,
     medicalRecord,
     inventoryTransactions: buildInventoryTransactions(dispensed),
+    orders: {
+      prescriptions: savedOrders.prescriptions.map(forStaff),
+      labRequests: savedOrders.labRequests.map(forStaff),
+    },
   });
 });

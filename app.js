@@ -82,6 +82,7 @@ function createApp() {
   app.use("/api", announcementRoutes);
   app.use("/api", masterResidentRoutes);
   app.use("/api", medicalRecordMasterlistRoutes);
+  app.use("/api", require("./routes/clinicalOrderRoutes"));
 
   app.use("/api", require("./routes/immunizationRoutes"));
   app.use("/api", require("./routes/appointmentAutomationRoutes"));

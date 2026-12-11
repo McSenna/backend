@@ -1,7 +1,7 @@
 "use strict";
 
 // Holiday management and booking prevention, end to end over HTTP: who may
-// manage holidays, how they show on the calendar, and that no booking path
+// manage holidays (the designated administrator only), how they show on the calendar, and that no booking path
 // (resident booking, reschedule, staff placement, the mission queue, new
 // missions) can land on one. Existing appointments are kept and counted.
 
@@ -10,6 +10,7 @@ const Appointment = require("../../models/Appointment");
 const Holiday = require("../../models/Holiday");
 const SystemLog = require("../../models/SystemLog");
 
+const ENV_KEY = "RESIDENT_WEB_ACCESS_ADMIN_ID";
 const iso = (date) => new Date(date).toISOString();
 const GENERAL = { categoryKey: "general_checkup", durationMinutes: 20 };
 let keyCount = 0;
@@ -23,6 +24,9 @@ const dayAfter = (key, days) => {
 const run = async ({ request }, check) => {
   const doctor = await createUser("doctor");
   const admin = await createUser("admin");
+  // The designated administrator (Kape in production): the only account that manages holidays.
+  const kape = await createUser("admin");
+  process.env[ENV_KEY] = String(kape.user._id);
   const midwife = await createUser("midwife");
   const bhw = await createUser("bhw");
   const alice = await createUser("resident");
@@ -51,15 +55,17 @@ const run = async ({ request }, check) => {
   const early = await book(alice, bp(TUE, "09:00"));
   check("a BP visit is booked on the future holiday date", early.status === 201, `${early.status} ${early.body.message}`);
 
-  console.log("\nOnly doctors and admins manage holidays");
-  for (const [label, who] of [["a resident", alice], ["a midwife", midwife], ["a BHW", bhw]]) {
+  console.log("\nOnly the designated administrator manages holidays");
+  for (const [label, who] of [["a resident", alice], ["a midwife", midwife], ["a BHW", bhw], ["a doctor", doctor], ["another admin", admin]]) {
     const refused = await addHoliday(who, { name: "Test closure", startDate: MON });
     check(`${label} cannot add a holiday`, refused.status === 403, `${refused.status}`);
   }
+  check("an admin refusal names the rule", (await addHoliday(admin, { name: "Test closure", startDate: MON })).body.code === "HOLIDAY_ADMIN_REQUIRED");
+  check("refused admin attempts are audited", (await SystemLog.countDocuments({ action: "HOLIDAY_ADMIN_DENIED" })) === 2);
   check("refused attempts store nothing", (await Holiday.countDocuments()) === 0);
 
-  const created = await addHoliday(doctor, { name: "Town fiesta", startDate: MON, endDate: TUE });
-  check("a doctor adds a two-day holiday", created.status === 201 && created.body.holiday?.startDate === MON && created.body.holiday?.endDate === TUE, `${created.status} ${created.body.message}`);
+  const created = await addHoliday(kape, { name: "Town fiesta", startDate: MON, endDate: TUE });
+  check("the designated admin adds a two-day holiday", created.status === 201 && created.body.holiday?.startDate === MON && created.body.holiday?.endDate === TUE, `${created.status} ${created.body.message}`);
   check("the reply counts the appointment already on those dates", created.body.existing?.appointments === 1, JSON.stringify(created.body.existing));
   const kept = await Appointment.findById(early.body.appointment._id).lean();
   check("that appointment keeps its status and time", kept.status === "confirmed" && iso(kept.slotStart) === iso(localAt(TUE, "09:00")));
@@ -67,12 +73,12 @@ const run = async ({ request }, check) => {
   const logged = await SystemLog.findOne({ resource: "Holiday", resourceId: holidayId }).lean();
   check("the change is audited", logged?.action === "SCHEDULE_CREATED");
 
-  const overlap = await addHoliday(admin, { name: "Overlap", startDate: TUE, endDate: WED });
+  const overlap = await addHoliday(kape, { name: "Overlap", startDate: TUE, endDate: WED });
   check("an overlapping holiday is refused and names the other one", overlap.status === 409 && overlap.body.code === "HOLIDAY_OVERLAP" && /Town fiesta/.test(overlap.body.message), `${overlap.status} ${overlap.body.message}`);
-  const reversed = await addHoliday(admin, { name: "Backwards", startDate: FRI, endDate: WED });
+  const reversed = await addHoliday(kape, { name: "Backwards", startDate: FRI, endDate: WED });
   check("an end date before the start is refused", reversed.status === 400);
-  const fri = await addHoliday(admin, { name: "Admin test day", startDate: FRI });
-  check("an admin adds a single-day holiday", fri.status === 201 && fri.body.holiday.endDate === FRI);
+  const fri = await addHoliday(kape, { name: "Admin test day", startDate: FRI });
+  check("the designated admin adds a single-day holiday", fri.status === 201 && fri.body.holiday.endDate === FRI);
 
   const listed = await request("/holidays", { token: alice.token });
   check("residents can read the holiday list", listed.status === 200 && listed.body.holidays.length === 2 && listed.body.holidays[0].name === "Town fiesta");
@@ -106,7 +112,7 @@ const run = async ({ request }, check) => {
   console.log("\nStaff placement and missions");
   const THU = upcomingDateKey(4);
   const THU_NEXT = upcomingDateKey(4, 1);
-  await addHoliday(doctor, { name: "Clinic closure", startDate: THU });
+  await addHoliday(kape, { name: "Clinic closure", startDate: THU });
   const pending = await Appointment.create({ resident: alice.user._id, consultationType: "immunization", ageTier: 0, prioritySortKey: 0, status: "pending" });
   const named = await request(`/appointments/${pending._id}/assign`, { method: "PATCH", token: midwife.token, body: { appointmentDate: THU } });
   check("staff cannot place a visit on a named holiday", named.status === 409 && named.body.code === "HOLIDAY_CLOSED", `${named.status} ${named.body.message}`);
@@ -119,7 +125,7 @@ const run = async ({ request }, check) => {
   const SAT = dayAfter(MON, 5);
   const mission = await request("/mission-schedule", { method: "POST", token: doctor.token, body: { date: SAT, categories: [GENERAL] } });
   check("a mission on an ordinary day is created", mission.status === 201, `${mission.status} ${mission.body.message}`);
-  await addHoliday(admin, { name: "Late closure", startDate: SAT });
+  await addHoliday(kape, { name: "Late closure", startDate: SAT });
   const queued = await book(cara, { consultationType: "general_checkup", description: "Check-up", requestKey: newKey() });
   const stillWaiting = await Appointment.findById(queued.body.appointment?._id).lean();
   check("the queue does not place a request on a mission that became a holiday", queued.status === 201 && stillWaiting?.status === "pending", `${queued.status} ${stillWaiting?.status}`);
@@ -127,17 +133,19 @@ const run = async ({ request }, check) => {
   check("staff get the holiday reason instead of slots", slots.status === 409 && slots.body.code === "HOLIDAY_CLOSED");
 
   console.log("\nEditing and removing");
-  const edited = await request(`/holidays/${holidayId}`, { method: "PATCH", token: doctor.token, body: { name: "Town fiesta", startDate: MON, endDate: MON } });
-  check("a doctor shortens the range to one day", edited.status === 200 && edited.body.holiday.endDate === MON, `${edited.status} ${edited.body.message}`);
+  const edited = await request(`/holidays/${holidayId}`, { method: "PATCH", token: kape.token, body: { name: "Town fiesta", startDate: MON, endDate: MON } });
+  check("the designated admin shortens the range to one day", edited.status === 200 && edited.body.holiday.endDate === MON, `${edited.status} ${edited.body.message}`);
   check("Tuesday reopens", (await options(bea, `&date=${TUE}`)).body.day.status === "open");
   const residentEdit = await request(`/holidays/${holidayId}`, { method: "PATCH", token: alice.token, body: { name: "x", startDate: MON } });
   check("a resident cannot edit a holiday", residentEdit.status === 403);
   const residentDelete = await request(`/holidays/${holidayId}`, { method: "DELETE", token: alice.token });
   check("a resident cannot remove a holiday", residentDelete.status === 403);
-  const removed = await request(`/holidays/${holidayId}`, { method: "DELETE", token: doctor.token });
-  check("a doctor removes it", removed.status === 200 && (await Holiday.countDocuments({ _id: holidayId })) === 0);
+  const doctorDelete = await request(`/holidays/${holidayId}`, { method: "DELETE", token: doctor.token });
+  check("a doctor cannot remove a holiday", doctorDelete.status === 403);
+  const removed = await request(`/holidays/${holidayId}`, { method: "DELETE", token: kape.token });
+  check("the designated admin removes it", removed.status === 200 && (await Holiday.countDocuments({ _id: holidayId })) === 0);
   check("Monday books again", (await book(bea, bp(MON, "08:00"))).status === 201);
-  const gone = await request(`/holidays/${holidayId}`, { method: "DELETE", token: doctor.token });
+  const gone = await request(`/holidays/${holidayId}`, { method: "DELETE", token: kape.token });
   check("removing it twice says it no longer exists", gone.status === 404 && gone.body.code === "HOLIDAY_NOT_FOUND");
 };
 
@@ -149,5 +157,6 @@ const run = async ({ request }, check) => {
   } catch (error) {
     check("suite ran without an unexpected error", false, error?.stack);
   }
+  delete process.env[ENV_KEY];
   await finish(harness, tally);
 })();

@@ -3,6 +3,7 @@
 const { canManageResidentWebAccess } = require("../../config/residentWebAccessAdmin");
 const { describeAccountAccess } = require("../residentWebAccess");
 const { resolveRequestPlatform } = require("../platformService");
+const { isSmsEnabled } = require("../sms/smsPreference");
 
 const buildUserResponse = (user, policy = null) => ({
   _id: user._id,
@@ -22,6 +23,8 @@ const buildUserResponse = (user, policy = null) => ({
   phone: user.phone || "",
   avatarUrl: user.profilePhoto || null,
   platformAccess: describeAccountAccess(user, policy),
+  // Only residents are texted; staff accounts read null so no switch is shown for them.
+  smsNotificationsEnabled: user.role === "resident" ? isSmsEnabled(user) : null,
   // Only decides which controls the app shows. The API checks the permission itself on every request.
   permissions: { manageResidentWebAccess: canManageResidentWebAccess(user) },
 });

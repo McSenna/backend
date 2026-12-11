@@ -43,7 +43,7 @@ const bpRecord = (overrides = {}) => ({
   providerName: "BHW on duty",
   providerRole: "bhw",
   visitReason: "Routine BP check",
-  record: { notes: "Staff-only note", serviceDetails: { systolic: 130, diastolic: 85, pulseRate: 72 } },
+  record: { notes: "Staff-only note", healthStatus: "good", serviceDetails: { systolic: 130, diastolic: 85, pulseRate: 72 } },
   ...overrides,
 });
 

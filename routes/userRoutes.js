@@ -14,6 +14,7 @@ const { exportUsers } = require("../controllers/user/userExportController");
 const { updateUser, updateUserRole, sendUserPasswordReset } = require("../controllers/user/userEditController");
 const { getResidents } = require("../controllers/residentDirectoryController");
 const { linkMasterRecord, unlinkMasterRecord } = require("../controllers/user/masterLinkController");
+const { setResidentSmsPreference } = require("../controllers/smsPreferenceController");
 const {
   getUserRequests,
   getUserRequestById,
@@ -40,6 +41,7 @@ router.patch("/users/:id/status", auth, roleCheck(["admin"]), adminWriteLimiter,
 router.post("/users/:id/password-reset", auth, roleCheck(["admin"]), adminResetLimiter, sendUserPasswordReset);
 router.patch("/admin/users/:id/master-link", auth, roleCheck(["admin"]), linkMasterRecord);
 router.post("/admin/users/:id/master-unlink", auth, roleCheck(["admin"]), unlinkMasterRecord);
+router.put("/admin/users/:id/sms-preference", auth, roleCheck(["admin"]), adminWriteLimiter, setResidentSmsPreference);
 
 router.get("/admin/user-requests", auth, roleCheck(["admin"]), getUserRequests);
 router.get("/admin/user-requests/:id", auth, roleCheck(["admin"]), getUserRequestById);

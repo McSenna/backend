@@ -3,9 +3,11 @@
 const asyncHandler = require("../../utils/asyncHandler");
 const { HTTP_STATUS } = require("../../utils/errorCodes");
 const holidays = require("../../services/holiday/holidayService");
+const { canManageHolidays } = require("../../middleware/holidayAdminMiddleware");
 
 exports.listHolidays = asyncHandler(async (req, res) => {
-  const includeHidden = holidays.HOLIDAY_MANAGERS.includes(req.user?.role);
+  // Hidden national days are listed only for the account that can show them again.
+  const includeHidden = canManageHolidays(req.user);
   res.json({ success: true, holidays: await holidays.listHolidays({ from: req.query.from ?? null, includeHidden }) });
 });
 

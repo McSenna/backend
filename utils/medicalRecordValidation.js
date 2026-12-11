@@ -1,6 +1,7 @@
 "use strict";
 
 const { COMMON_FIELDS, FOLLOW_UP_FIELDS, getServiceFields } = require("../config/medicalRecordFields");
+const { isFollowUpStatus } = require("../config/medicalRecordFields/healthStatus");
 
 const MAX_TEXT = 4000;
 
@@ -128,7 +129,9 @@ function validateMedicalRecordInput(categoryKey, input, { optionalKeys = [], vis
   }
   checkBloodPressureOrder(serviceDetails, errors);
 
-  const followUpRequired = body.followUpRequired === true || body.followUpRequired === "true";
+  const statusField = FOLLOW_UP_FIELDS.find((f) => f.key === "healthStatus");
+  const healthStatus = read(statusField, body.healthStatus) ?? null;
+  const followUpRequired = isFollowUpStatus(healthStatus);
   const followUpField = FOLLOW_UP_FIELDS.find((f) => f.key === "followUpDate");
   let followUpDate = coerceDate(followUpField, body.followUpDate, errors);
   if (followUpRequired) checkDateRange(followUpField, body.followUpDate, followUpDate, errors, visitDay);
@@ -143,6 +146,7 @@ function validateMedicalRecordInput(categoryKey, input, { optionalKeys = [], vis
     value: {
       ...common,
       serviceDetails,
+      healthStatus,
       followUpRequired,
       followUpDate: followUpDate ?? null,
     },

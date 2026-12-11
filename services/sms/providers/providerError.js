@@ -34,6 +34,8 @@ const ERROR_MESSAGES = Object.freeze({
   retries_exhausted: "The text could not be sent after several tries because the SMS provider could not be reached. Check the provider.",
   sending_off: "SMS sending was turned off (dry run), so this text was recorded but not sent.",
   appointment_changed: "The appointment changed or was closed before this text went out, so it was not sent.",
+  sms_opted_out: "The resident turned appointment text messages off, so this text was not sent.",
+  reminders_off: "The resident turned immunization reminders off, so this reminder was not sent.",
 });
 
 const messageFor = (code) => ERROR_MESSAGES[code] ?? ERROR_MESSAGES.rejected;

@@ -30,7 +30,6 @@ const entryFor = (notice, appointment, now) => {
   const type = SMS_TYPE_OF[notice.type];
   // Staff copies of a notice go to staff; only the patient's own notice becomes a text.
   if (!appointment || String(appointment.resident) !== String(notice.recipient)) return null;
-  if (notice.sms?.selfService) return null;
   const values = scheduleFor(type, notice, appointment);
   // Nothing to tell without a time, except that a request was not approved.
   if (!values.slotStart && type !== "appointment_cancelled") return null;

@@ -52,7 +52,7 @@ const recordCancelledNotice = ({ appointment, previousSlotStart, session }) => {
       body: `Your follow-up appointment on ${date} at ${time} was cancelled. You can still book a visit in the app.`,
       time: formatSlotStartForNotification(previousSlotStart),
       tone: "info",
-      sms: { previousSlotStart, selfService: false },
+      sms: { previousSlotStart },
     },
     session
   );

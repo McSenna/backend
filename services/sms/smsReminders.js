@@ -6,6 +6,8 @@ const User = require("../../models/User");
 const { BUSINESS_TIME_ZONE, calendarDayIn } = require("../../utils/businessCalendar");
 const { queueSmsMessages } = require("./smsQueue");
 const { nextDayKey } = require("./smsContent");
+const { IMMUNIZATION } = require("./smsEligibility");
+const { immunizationReminders, withoutOptedOut, startOfManilaDay } = require("./smsReminderStages");
 
 const HOUR = 60 * 60 * 1000;
 const DAY_BEFORE_LEAD = 24 * HOUR;
@@ -22,14 +24,13 @@ const FOLLOW_UP_NOTICE_WINDOW = 2 * 24 * HOUR;
 const manilaHour = (now) =>
   Number(new Intl.DateTimeFormat("en-US", { timeZone: BUSINESS_TIME_ZONE, hour: "numeric", hourCycle: "h23" }).format(now));
 
-/** Midnight at the start of a Manila calendar day, as an instant. */
-const startOfManilaDay = (dayKey) => new Date(`${dayKey}T00:00:00+08:00`);
-
 const appointmentReminders = async (now, { sameDayReminder }) => {
   const windows = [{ stage: "day_before", lead: DAY_BEFORE_LEAD }, ...(sameDayReminder ? [{ stage: "same_day", lead: SAME_DAY_LEAD }] : [])];
   const entries = [];
   for (const { stage, lead } of windows) {
+    // Immunization visits follow the schedule's reminder days instead (smsReminderStages).
     const due = await Appointment.find({
+      consultationType: { $ne: IMMUNIZATION },
       status: { $in: ["confirmed", "rescheduled"] },
       slotStart: { $gt: new Date(now.getTime() + MIN_LEAD), $lte: new Date(now.getTime() + lead) },
     }).select("resident slotStart assignedAt").lean();
@@ -84,12 +85,19 @@ const followUpEntries = async (now) => {
   return entries;
 };
 
-/** Queues the reminders that are due now. Safe to run on every worker pass: keys make each one once. */
+/**
+ * Queues the reminders that are due now, skipping residents who opted out. Safe to run on
+ * every worker pass: dedupe keys make each one once.
+ */
 const planReminders = async (now = new Date(), { sameDayReminder = false } = {}) => {
   const hour = manilaHour(now);
   if (hour < SEND_FROM_HOUR || hour >= SEND_UNTIL_HOUR) return;
-  const entries = [...(await appointmentReminders(now, { sameDayReminder })), ...(await followUpEntries(now))];
-  await queueSmsMessages(entries);
+  const entries = [
+    ...(await appointmentReminders(now, { sameDayReminder })),
+    ...(await immunizationReminders(now)),
+    ...(await followUpEntries(now)),
+  ];
+  await queueSmsMessages(await withoutOptedOut(entries));
 };
 
 module.exports = { planReminders, manilaHour };

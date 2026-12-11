@@ -15,11 +15,12 @@ const Notification = require("../../models/Notification");
 const IMMUNIZATION_RECORD = {
   medicalRecord: {
     assessment: "Routine dose given without complications.",
+    healthStatus: "good",
     serviceDetails: { vaccineName: "Test vaccine", doseNumber: 1 },
   },
 };
 const BP_RECORD = {
-  medicalRecord: { assessment: "Reading within range.", serviceDetails: { systolic: 118, diastolic: 76 } },
+  medicalRecord: { assessment: "Reading within range.", healthStatus: "good", serviceDetails: { systolic: 118, diastolic: 76 } },
 };
 
 /** A scheduled visit written straight to the database so its day can be chosen freely. */

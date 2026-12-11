@@ -39,6 +39,8 @@ async function bootstrap() {
   await Promise.all([require("./models/PushDevice").createIndexes(), require("./models/PushDelivery").createIndexes()]);
   // Notification indexes (including the SMS outbox one) are built by initializeImmunization above.
   await require("./models/SmsMessage").createIndexes();
+  // The expiry index is what deletes import previews (personal data) after 30 minutes.
+  await require("./models/MasterImportPreview").createIndexes();
   await seedAdmin();
   verifyTransport();
 }

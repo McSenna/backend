@@ -207,6 +207,7 @@ section("Values are stored typed, not as the strings they arrived as");
 {
   const result = validateMedicalRecordInput("prenatal", {
     assessment: "Well.",
+    healthStatus: "good",
     serviceDetails: {
       systolic: "110",
       diastolic: "70",
@@ -240,6 +241,7 @@ section("Unknown keys are dropped, not rejected");
 {
   const result = validateMedicalRecordInput("bp_checking", {
     assessment: "Seen.",
+    healthStatus: "good",
     serviceDetails: { systolic: 120, diastolic: 80, somethingNew: "from a newer client" },
   });
   check("the record is still accepted", result.ok, result.errors.join(" "));

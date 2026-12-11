@@ -79,13 +79,13 @@ const trail = async (sms) => (await SystemLog.find({ resourceId: String(sms._id)
     const earlier = new Date(future.getTime() - 24 * HOUR);
     await notice(resident._id, visit, "appointment_rescheduled", { previousSlotStart: earlier });
     const selfCancel = await book(resident._id, new Date(future.getTime() + 2 * HOUR), { status: "cancelled" });
-    await notice(resident._id, selfCancel, "appointment_cancelled", { previousSlotStart: selfCancel.slotStart, selfService: true });
+    await notice(resident._id, selfCancel, "appointment_cancelled", { previousSlotStart: selfCancel.slotStart });
     const staffCancel = await book(resident._id, new Date(future.getTime() + 4 * HOUR), { status: "declined" });
     await notice(resident._id, staffCancel, "appointment_declined", { previousSlotStart: staffCancel.slotStart });
     await cycle();
     const moved = await SmsMessage.findOne({ type: "appointment_rescheduled" }).lean();
     check("reschedule text names the old schedule", /moved from .+ to /.test(moved?.message ?? ""), moved?.message);
-    check("resident's own cancellation is not texted", !(await SmsMessage.exists({ appointment: selfCancel._id })));
+    check("resident's own cancellation is texted too", (await SmsMessage.findOne({ appointment: selfCancel._id }).lean())?.type === "appointment_cancelled");
     const cancelled = await SmsMessage.findOne({ appointment: staffCancel._id }).lean();
     check("staff cancellation texted with its old slot", cancelled?.type === "appointment_cancelled" && cancelled.status === "queued" && /has been cancelled/.test(cancelled.message));
 

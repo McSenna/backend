@@ -53,7 +53,7 @@ const seed = async ({ resident, other, parent, doctor }) => {
 
   // Entered out of order: the report lists each patient's dates oldest first.
   visit({ consultationType: "bp_checking", slotStart: localAt("2026-01-23", "09:00") }, { assessment: "Seen", findings: "None", recommendations: "Good", notes: "Staff only note" });
-  visit({ consultationType: "bp_checking", slotStart: localAt("2026-01-16", "09:00") }, { assessment: "Seen", findings: "High blood pressure", recommendations: "For monitoring" });
+  visit({ consultationType: "bp_checking", slotStart: localAt("2026-01-16", "09:00") }, { assessment: "Seen", findings: "High blood pressure", diagnosis: "Hypertension", healthStatus: "for_monitoring", recommendations: "For monitoring" });
   visit({ consultationType: "consultation", slotStart: localAt("2026-02-02", "10:00") });
   visit({ consultationType: "bp_checking", status: "cancelled", completedBy: null, slotStart: localAt("2026-01-30", "09:00") });
   visit({ consultationType: "general_checkup", resident: other.user._id, slotStart: localAt("2026-01-20", "09:00") }, { assessment: "Normal visit" });
@@ -128,6 +128,7 @@ const run = async ({ request }, check) => {
   check("a cancelled visit is not counted", mine?.count === 3 && mine.visits.length === 3, JSON.stringify(mine));
   check("dates run oldest first", mine?.visits.map((item) => item.day).join() === "2026-01-16,2026-01-23,2026-02-02");
   check("each date keeps its own findings", mine?.visits[0].findings?.text === "High blood pressure" && mine.visits[1].findings?.text === "None");
+  check("each date keeps its own diagnosis and status", mine?.visits[0].diagnosis === "Hypertension" && mine.visits[0].healthStatus === "for_monitoring" && mine.visits[1].diagnosis === null, JSON.stringify(mine?.visits[0]));
   check("each date keeps its own remarks", mine?.visits[0].remarks === "For monitoring" && mine.visits[1].remarks === "Good");
   check("a visit with no record says so", mine?.visits[2].hasRecord === false && mine.visits[2].findings === null && mine.visits[2].remarks === null);
   const text = JSON.stringify(all.body);
@@ -137,7 +138,7 @@ const run = async ({ request }, check) => {
   const baby = byName(all, "Test Baby");
   check("the child is its own patient, the parent beside it", baby?.accountHolder === parent.user.fullname && baby.count === 1);
   check("an archived record is not read", baby?.visits[0].hasRecord === false && baby.visits[0].findings === null);
-  check("the parent's own visit is a separate patient", byName(all, parent.user.fullname)?.visits[0].findings?.source === "diagnosis");
+  check("the parent's own visit is a separate patient, its diagnosis in its own field", byName(all, parent.user.fullname)?.visits[0].findings?.source === "assessment" && byName(all, parent.user.fullname)?.visits[0].diagnosis === "Cough");
   const two = byName(all, "Test Baby Two");
   check("a child with and without a baby link is one patient", two?.count === 2 && two.visits.map((item) => item.day).join() === "2026-01-29,2026-02-12", JSON.stringify(two?.visits.map((item) => item.day)));
   const heldVisit = two?.visits[1];

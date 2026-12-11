@@ -101,7 +101,7 @@ const rescheduleAppointmentByResident = async ({
   const labels = formatSlotLabels(slotStartDate);
 
   await notify(
-    buildRescheduleNotifications({ appointment: updated, serviceLabel, labels, staffId, previousSlotStart, actorRole }),
+    buildRescheduleNotifications({ appointment: updated, serviceLabel, labels, staffId, previousSlotStart }),
     "resident-reschedule"
   );
   void emailRescheduled({ appointmentId: appointment._id, previousSlotStart, actorId: residentId });

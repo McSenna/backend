@@ -9,6 +9,7 @@ const { createChecker, startHarness, createUser, upcomingDateKey, localAt, finis
 const Holiday = require("../../models/Holiday");
 const { syncYear, syncNationalHolidays } = require("../../services/holiday/nationalHolidaySync");
 
+const ENV_KEY = "RESIDENT_WEB_ACCESS_ADMIN_ID";
 const iso = (date) => new Date(date).toISOString();
 let keyCount = 0;
 const newKey = () => `national-key-${(keyCount += 1)}`;
@@ -22,6 +23,8 @@ const entry = (date, name) => ({ date, localName: name, name, countryCode: "PH",
 const run = async ({ request }, check) => {
   const doctor = await createUser("doctor");
   const admin = await createUser("admin");
+  const kape = await createUser("admin");
+  process.env[ENV_KEY] = String(kape.user._id);
   const resident = await createUser("resident");
   const other = await createUser("resident");
 
@@ -61,32 +64,37 @@ const run = async ({ request }, check) => {
   check("the calendar shows it as a holiday", day.status === "holiday" && day.holidayName === "Test national day");
   check("the next day is open", (await book(resident, bp(TUE, "09:00"))).status === 201);
 
-  console.log("\nStaff cannot edit a national day, but can hide a wrong one");
+  console.log("\nNo one edits a national day; the designated admin can hide a wrong one");
   const wrong = await Holiday.findOne({ startDate: WED, source: "national" }).lean();
-  const edit = await request(`/holidays/${wrong._id}`, { method: "PATCH", token: doctor.token, body: { name: "x", startDate: WED } });
+  const edit = await request(`/holidays/${wrong._id}`, { method: "PATCH", token: kape.token, body: { name: "x", startDate: WED } });
   check("editing a national day is refused", edit.status === 409 && edit.body.code === "HOLIDAY_NATIONAL_LOCKED", `${edit.status} ${edit.body.code}`);
   const residentHide = await request(`/holidays/${wrong._id}`, { method: "DELETE", token: resident.token });
   check("a resident cannot hide it", residentHide.status === 403);
-  const hide = await request(`/holidays/${wrong._id}`, { method: "DELETE", token: doctor.token });
-  check("a doctor hides it", hide.status === 200 && hide.body.hidden === true, `${hide.status} ${hide.body.message}`);
+  const doctorHide = await request(`/holidays/${wrong._id}`, { method: "DELETE", token: doctor.token });
+  check("a doctor cannot hide it", doctorHide.status === 403);
+  const adminHide = await request(`/holidays/${wrong._id}`, { method: "DELETE", token: admin.token });
+  check("another admin cannot hide it", adminHide.status === 403 && adminHide.body.code === "HOLIDAY_ADMIN_REQUIRED");
+  const hide = await request(`/holidays/${wrong._id}`, { method: "DELETE", token: kape.token });
+  check("the designated admin hides it", hide.status === 200 && hide.body.hidden === true, `${hide.status} ${hide.body.message}`);
   check("it is hidden, not deleted", (await Holiday.findById(wrong._id).lean())?.hidden === true);
   check("the hidden day books again", (await book(resident, bp(WED, "10:00"))).status === 201);
   check("residents no longer see it", !(await list(resident)).body.holidays.some((row) => row._id === String(wrong._id)));
-  const staffList = (await list(admin)).body.holidays;
-  check("managers still see it, marked hidden", staffList.some((row) => row._id === String(wrong._id) && row.hidden === true && row.source === "national"));
+  check("other staff no longer see it", !(await list(doctor)).body.holidays.some((row) => row._id === String(wrong._id)) && !(await list(admin)).body.holidays.some((row) => row._id === String(wrong._id)));
+  const staffList = (await list(kape)).body.holidays;
+  check("the designated admin still sees it, marked hidden", staffList.some((row) => row._id === String(wrong._id) && row.hidden === true && row.source === "national"));
   await syncYear(year, { fetcher });
   check("the next sync leaves it hidden", (await Holiday.findById(wrong._id).lean())?.hidden === true);
 
   console.log("\nA staff holiday may cover a national day");
-  const around = await request("/holidays", { method: "POST", token: admin.token, body: { name: "Long weekend", startDate: dayAfter(MON, -2), endDate: MON } });
+  const around = await request("/holidays", { method: "POST", token: kape.token, body: { name: "Long weekend", startDate: dayAfter(MON, -2), endDate: MON } });
   check("a staff range over a national day is accepted", around.status === 201, `${around.status} ${around.body.message}`);
 
   console.log("\nShowing it again");
-  const restore = await request(`/holidays/${wrong._id}/restore`, { method: "POST", token: admin.token });
-  check("an admin shows it again and hears what is booked there", restore.status === 200 && restore.body.holiday.hidden === false && restore.body.existing.appointments === 2, JSON.stringify(restore.body.existing));
+  const restore = await request(`/holidays/${wrong._id}/restore`, { method: "POST", token: kape.token });
+  check("the designated admin shows it again and hears what is booked there", restore.status === 200 && restore.body.holiday.hidden === false && restore.body.existing.appointments === 2, JSON.stringify(restore.body.existing));
   check("it blocks booking again", (await book(resident, bp(WED, "11:00"))).body.code === "HOLIDAY_CLOSED");
   const manual = await Holiday.findOne({ source: { $ne: "national" } }).lean();
-  const restoreManual = await request(`/holidays/${manual._id}/restore`, { method: "POST", token: admin.token });
+  const restoreManual = await request(`/holidays/${manual._id}/restore`, { method: "POST", token: kape.token });
   check("a staff holiday has nothing to restore", restoreManual.status === 409);
 
   console.log("\nThe feed changes or fails");
@@ -108,5 +116,6 @@ const run = async ({ request }, check) => {
   } catch (error) {
     check("suite ran without an unexpected error", false, error?.stack);
   }
+  delete process.env[ENV_KEY];
   await finish(harness, tally);
 })();

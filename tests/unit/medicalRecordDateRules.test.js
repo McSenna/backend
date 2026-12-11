@@ -10,7 +10,7 @@ const check = (name, condition, detail = "") => {
   console.log(`  ${condition ? "PASS" : "FAIL"}  ${name}${condition || !detail ? "" : ` — ${detail}`}`);
 };
 
-const bp = (recheckDate) => ({ assessment: "Seen", serviceDetails: { systolic: 120, diastolic: 80, recheckDate } });
+const bp = (recheckDate) => ({ assessment: "Seen", healthStatus: "good", serviceDetails: { systolic: 120, diastolic: 80, recheckDate } });
 
 const early = validateMedicalRecordInput("bp_checking", bp("2024-03-01"), { visitDay: "2024-03-15" });
 check("a recheck before the visit is refused", early.errors.includes("Recheck date cannot be before the visit date."), early.errors.join(" | "));
@@ -29,17 +29,32 @@ check("a dose given in the future is refused", futureDose.errors.includes("Date 
 
 const followUp = validateMedicalRecordInput(
   "bp_checking",
-  { ...bp(""), followUpRequired: true, followUpDate: "2024-01-01" },
+  { ...bp(""), healthStatus: "for_monitoring", followUpDate: "2024-01-01" },
   { visitDay: "2024-03-15" }
 );
 check("a follow-up before the visit is refused", followUp.errors.includes("Follow-up date cannot be before the visit date."), followUp.errors.join(" | "));
 
 const unusedFollowUp = validateMedicalRecordInput(
   "bp_checking",
-  { ...bp(""), followUpRequired: false, followUpDate: "2024-01-01" },
+  { ...bp(""), healthStatus: "good", followUpDate: "2024-01-01" },
   { visitDay: "2024-03-15" }
 );
-check("a follow-up date is ignored when no follow-up is needed", unusedFollowUp.ok, unusedFollowUp.errors.join(" | "));
+check("a follow-up date is ignored when no follow-up is needed", unusedFollowUp.ok && unusedFollowUp.value.followUpDate === null, unusedFollowUp.errors.join(" | "));
+
+const watched = validateMedicalRecordInput("bp_checking", { ...bp(""), healthStatus: "needs_follow_up", followUpDate: "2024-04-01" }, { visitDay: "2024-03-15" });
+check("a follow-up status keeps its date and marks follow-up as required", watched.ok && watched.value.followUpRequired === true && watched.value.followUpDate instanceof Date, watched.errors.join(" | "));
+
+const good = validateMedicalRecordInput("bp_checking", bp(""));
+check("Good does not mark follow-up as required", good.ok && good.value.followUpRequired === false && good.value.healthStatus === "good", good.errors.join(" | "));
+
+const noStatus = validateMedicalRecordInput("bp_checking", { assessment: "Seen" });
+check("a record without a status is refused", noStatus.errors.includes("Patient status is required."), noStatus.errors.join(" | "));
+
+const oldSwitch = validateMedicalRecordInput("bp_checking", { assessment: "Seen", followUpRequired: true });
+check("the old yes/no switch alone no longer saves", oldSwitch.errors.includes("Patient status is required."), oldSwitch.errors.join(" | "));
+
+const offList = validateMedicalRecordInput("bp_checking", { assessment: "Seen", healthStatus: "critical" });
+check("a status off the list is refused", offList.errors.includes("Patient status is not one of the available choices."), offList.errors.join(" | "));
 
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

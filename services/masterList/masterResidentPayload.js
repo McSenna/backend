@@ -64,6 +64,23 @@ const generateMasterResidentId = async () => {
   throw new Error("Could not generate a unique master resident ID");
 };
 
+// The same IDs for a whole import, checked against the list in one query
+// instead of one per record.
+const generateMasterResidentIds = async (count) => {
+  const ids = new Set();
+  for (let attempt = 0; attempt < 5 && ids.size < count; attempt += 1) {
+    const candidates = new Set();
+    while (candidates.size < count - ids.size) {
+      const candidate = `MSL-${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
+      if (!ids.has(candidate)) candidates.add(candidate);
+    }
+    const taken = new Set((await MasterResident.find({ masterResidentId: { $in: [...candidates] } }).select("masterResidentId").lean()).map((r) => r.masterResidentId));
+    for (const candidate of candidates) if (!taken.has(candidate)) ids.add(candidate);
+  }
+  if (ids.size < count) throw new Error("Could not generate unique master resident IDs");
+  return [...ids];
+};
+
 const fieldErrorsOf = (error) =>
   Object.fromEntries(
     Object.entries(error?.errors ?? {}).map(([path, detail]) => [path, detail.message])
@@ -109,6 +126,7 @@ const buildNewRecord = async (body, adminId) => {
 
 module.exports = {
   OFFICIAL_FIELDS,
+  generateMasterResidentIds,
   readOfficialFields,
   buildNewRecord,
   validateRecord,

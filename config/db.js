@@ -34,7 +34,9 @@ const connectDB = async () => {
     await mongoose.connect(process.env.MONGO_URI, {
       serverSelectionTimeoutMS: timeoutSetting("DB_SELECTION_TIMEOUT_MS", 5000),
       connectTimeoutMS: timeoutSetting("DB_CONNECT_TIMEOUT_MS", 5000),
-      waitQueueTimeoutMS: timeoutSetting("DB_POOL_WAIT_TIMEOUT_MS", 2000),
+      // Startup builds every model's indexes at once, so dozens of requests queue for new
+      // connections. From Render each Atlas handshake is slow enough that 2 s ran out.
+      waitQueueTimeoutMS: timeoutSetting("DB_POOL_WAIT_TIMEOUT_MS", 10000),
       socketTimeoutMS: timeoutSetting("DB_SOCKET_TIMEOUT_MS", 5000),
     });
   } catch (error) {

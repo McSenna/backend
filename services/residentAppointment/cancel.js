@@ -30,7 +30,7 @@ const releaseFreedSlot = async (missionScheduleId) => {
   }
 };
 
-const buildNotifications = ({ appointment, serviceLabel, reason, staffId, previousSlotStart, actorRole }) => {
+const buildNotifications = ({ appointment, serviceLabel, reason, staffId, previousSlotStart }) => {
   const suffix = reason ? ` Reason: ${reason}` : "";
 
   return [
@@ -41,8 +41,8 @@ const buildNotifications = ({ appointment, serviceLabel, reason, staffId, previo
       title: "Appointment Cancelled",
       body: `Your ${serviceLabel} appointment has been cancelled.${suffix}`,
       tone: "warning",
-      // A resident who cancels their own visit needs no text about it; an admin cancelling for them does.
-      sms: { previousSlotStart, selfService: actorRole !== "admin" },
+      // The resident is texted whoever cancelled: their own cancel confirms it, an admin's tells them.
+      sms: { previousSlotStart },
     },
     staffId
       ? {
@@ -86,7 +86,7 @@ const cancelAppointmentByResident = async ({ req, appointmentId, residentId, rea
   await releaseFreedSlot(freedMissionScheduleId);
 
   await notify(
-    buildNotifications({ appointment, serviceLabel, reason: trimmedReason, staffId, previousSlotStart, actorRole }),
+    buildNotifications({ appointment, serviceLabel, reason: trimmedReason, staffId, previousSlotStart }),
     "resident-cancel"
   );
   void emailCancelled({ appointmentId: appointment._id, previousSlotStart, actorId: residentId });

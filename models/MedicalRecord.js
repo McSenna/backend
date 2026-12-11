@@ -3,6 +3,7 @@
 const mongoose = require("mongoose");
 const { isAppointmentSource } = require("../config/medicalRecordSources");
 const { encodedFields, STAFF_ROLES } = require("./medicalRecord/encodedFields");
+const { HEALTH_STATUSES } = require("../config/medicalRecordFields/healthStatus");
 
 // Appointment records always have an account, an appointment and a provider
 // account. Encoded records (see medicalRecord/encodedFields.js) may have none.
@@ -90,6 +91,9 @@ const MedicalRecordSchema = new mongoose.Schema(
 
     itemsGiven: { type: [DispensedItemSchema], default: () => [] },
 
+    // Null on records saved before statuses existed.
+    healthStatus: { type: String, enum: [...HEALTH_STATUSES, null], default: null },
+    // Derived from healthStatus on save; follow-up texts query it.
     followUpRequired: { type: Boolean, default: false, index: true },
     followUpDate: { type: Date, default: null },
 

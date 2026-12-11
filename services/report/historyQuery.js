@@ -18,6 +18,10 @@ const readDay = (value, label) => {
   return raw;
 };
 
+/** Today's day key in Manila, the health center's calendar. */
+const manilaToday = (now = new Date()) =>
+  new Intl.DateTimeFormat("en-CA", { timeZone: TIMEZONE, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+
 const readCategory = (value) => {
   const raw = String(value ?? "").trim();
   if (!raw || raw === "all") return "";
@@ -34,9 +38,13 @@ const readWhole = (value, fallback) => {
 
 /** The filters and page of a history request. Throws 400 for a malformed date or an unknown service. */
 const readHistoryQuery = (query = {}) => {
-  const from = readDay(query.from, "The start date");
-  const to = readDay(query.to, "The end date");
-  if (from && to && from > to) throw badRequest("The start date must be on or before the end date.");
+  const today = manilaToday();
+  // The report never reaches past today: an empty or later end stops there, so upcoming visits stay out.
+  const chosenTo = readDay(query.to, "The end date");
+  const to = chosenTo && chosenTo < today ? chosenTo : today;
+  const chosenFrom = readDay(query.from, "The start date");
+  const from = chosenFrom && chosenFrom > today ? today : chosenFrom;
+  if (from && from > to) throw badRequest("The start date must be on or before the end date.");
   const limit = Number(query.limit);
   return {
     from,
@@ -98,4 +106,4 @@ const ROW_FIELDS = {
 // Newest day first; within a day, in the order the visits happen. _id keeps ties stable across pages.
 const ROW_SORT = { day: -1, reportAt: 1, _id: 1 };
 
-module.exports = { readHistoryQuery, historyPipeline, ROW_FIELDS, ROW_SORT, PAGE_SIZES, TIMEZONE };
+module.exports = { readHistoryQuery, manilaToday, historyPipeline, ROW_FIELDS, ROW_SORT, PAGE_SIZES, TIMEZONE };

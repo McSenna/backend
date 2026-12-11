@@ -12,6 +12,14 @@ async function run() {
     replSet: { count: 1 }, instanceOpts: [{ args: ["--setParameter", "enableTestCommands=1"] }],
   });
   process.env.MONGO_URI = `${replica.getUri()}&maxPoolSize=1&retryReads=false`;
+  // The default leaves room for the startup index burst over a slow Atlas link.
+  delete process.env.DB_POOL_WAIT_TIMEOUT_MS;
+  await connectDB();
+  assert.equal(mongoose.connection.getClient().options.waitQueueTimeoutMS, 10000);
+  await mongoose.disconnect();
+  // A pool wait longer than the 5 s socket limit cannot be held open by one stalled
+  // query, so the checks below run the same limit at 2 s.
+  process.env.DB_POOL_WAIT_TIMEOUT_MS = "2000";
   await connectDB();
   const db = mongoose.connection.db;
   await db.collection("synthetic_timeout").insertOne({ value: "fixture" });
