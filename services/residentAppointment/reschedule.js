@@ -123,6 +123,7 @@ const rescheduleAppointmentByResident = async ({
       previousSlotStart: previousSlotStart ? new Date(previousSlotStart).toISOString() : null,
       slotStart: slotStartDate.toISOString(),
       slotEnd: updated.slotEnd.toISOString(),
+      queueNumber: updated.queueNumber ?? null,
       reschedulePriority: Boolean(updated.reschedulePriorityAt),
     },
   });

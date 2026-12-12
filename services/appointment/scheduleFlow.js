@@ -40,7 +40,7 @@ const announceScheduleChange = async ({ req, appointment, missionScheduleId, pla
     description: plan.log.description,
     resource: "Appointment",
     resourceId: String(appointment._id),
-    metadata: plan.log.metadata,
+    metadata: { ...plan.log.metadata, queueNumber: populated.queueNumber ?? null },
   });
 
   return populated;

@@ -28,6 +28,8 @@ const RESET_TO_PENDING = {
   slotEnd: null,
   assignedBy: null,
   assignedAt: null,
+  queueKey: null,
+  queueNumber: null,
 };
 
 const stillFits = (appointment, windows, categoryMap) => {

@@ -2,6 +2,10 @@
 
 const mongoose = require("mongoose");
 
+// Loaded with the model, not on first use: registering QueueCounter in the middle
+// of a transaction starts its index build against that transaction.
+const { syncQueueNumber } = require("../services/queueNumber/assign");
+
 const AppointmentSchema = new mongoose.Schema(
   {
     resident: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true, index: true },
@@ -39,6 +43,12 @@ const AppointmentSchema = new mongoose.Schema(
     // apart from `status` so the priority survives a return to the pending queue;
     // the earliest timestamp goes first. Staff moves never set it.
     reschedulePriorityAt: { type: Date, default: null },
+
+    // The visit's ticket for its day and service line ("2027-01-08:doctor"), given
+    // and taken away by the hooks below (services/queueNumber/assign.js). It is not
+    // the call order: that is priority, age group, then time (services/queueCall).
+    queueKey: { type: String },
+    queueNumber: { type: Number },
 
     // Random key the app sends with each booking attempt, so a retried or
     // double-tapped request returns the first booking instead of making another.
@@ -177,6 +187,37 @@ AppointmentSchema.index({ automationActiveKey: 1 }, { unique: true, partialFilte
 AppointmentSchema.index({ automationEventKey: 1 }, { unique: true, partialFilterExpression: { automationEventKey: { $type: "string" } } });
 AppointmentSchema.index({ status: 1, automaticReason: 1 });
 AppointmentSchema.index({ scheduledProvider: 1, status: 1, slotStart: 1, slotEnd: 1 });
+
+AppointmentSchema.index({ queueKey: 1, queueNumber: 1 }, { unique: true, partialFilterExpression: { queueKey: { $type: "string" } } });
+
+// Queue numbers follow every write of a visit's status or time from here, so no
+// booking path has to remember them. bulkWrite skips hooks and sets them itself.
+const NUMBERED_BY = ["status", "slotStart", "consultationType"];
+
+AppointmentSchema.pre("save", async function numberOnSave() {
+  if (!this.isNew && !NUMBERED_BY.every((path) => this.isSelected(path))) return;
+  await syncQueueNumber(this, this.$session());
+});
+
+// The result may be the row as it was before the update, so it is read again.
+AppointmentSchema.post("findOneAndUpdate", async function numberOnUpdate(result) {
+  if (!result?._id) return;
+  const { session } = this.getOptions();
+  const row = await this.model
+    .findById(result._id)
+    .select("status slotStart consultationType queueKey queueNumber")
+    .session(session ?? null);
+  if (!row) return;
+  const before = `${row.queueKey}#${row.queueNumber}`;
+  await syncQueueNumber(row, session);
+  if (`${row.queueKey}#${row.queueNumber}` !== before) {
+    const update = row.queueKey
+      ? { $set: { queueKey: row.queueKey, queueNumber: row.queueNumber } }
+      : { $unset: { queueKey: 1, queueNumber: 1 } };
+    await this.model.updateOne({ _id: row._id }, update, { session });
+  }
+  result.queueNumber = row.queueNumber;
+});
 
 const Appointment = mongoose.model("Appointment", AppointmentSchema, "appointments");
 

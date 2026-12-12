@@ -1,6 +1,5 @@
 "use strict";
 
-const { residentQueueNumber } = require("../immunization/queueNumber");
 const { readableServiceKeys } = require("./serviceOwnership");
 
 /**
@@ -25,6 +24,9 @@ const INTERNAL_FIELDS = Object.freeze([
   "workflowStatus",
 ]);
 
+// Visits that still hold their place in the day's line.
+const HOLDS_PLACE = new Set(["confirmed", "rescheduled", "processing"]);
+
 const idOf = (value) => String(value?._id ?? value ?? "");
 
 const describeAccess = (record, user) => {
@@ -47,15 +49,14 @@ const forResident = (record) => {
 };
 
 /** A resident's appointment row: the linked medical record is populated whole, so it needs the same rule. */
-// Booked immunization visits carry their place in the Thursday line, the same
-// number the confirmation notice gave.
+// A booked visit carries its queue number, the same one its notice gave.
 const appointmentForResident = (row) => {
   const view = row.medicalRecord && typeof row.medicalRecord === "object"
     ? { ...row, medicalRecord: forResident(row.medicalRecord) }
     : { ...row };
-  for (const key of ["careEpisode", "sourceEncounter", "automationActiveKey", "automationEventKey", "automaticReason", "bpFollowUp", "schedulingHistory", "requestedImmunizationBabyId", "supersededBy", "immunizationAccountHistory"]) delete view[key];
+  for (const key of ["careEpisode", "sourceEncounter", "automationActiveKey", "automationEventKey", "automaticReason", "bpFollowUp", "schedulingHistory", "requestedImmunizationBabyId", "supersededBy", "immunizationAccountHistory", "queueKey"]) delete view[key];
   if (view.statusHistory) view.statusHistory = view.statusHistory.map(({ status, timestamp }) => ({status, timestamp}));
-  view.queueNumber = residentQueueNumber(row);
+  view.queueNumber = HOLDS_PLACE.has(row.status) ? row.queueNumber ?? null : null;
   return view;
 };
 

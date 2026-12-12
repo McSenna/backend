@@ -70,6 +70,7 @@ const cancelAppointmentByResident = async ({ req, appointmentId, residentId, rea
 
   const freedMissionScheduleId = appointment.missionSchedule;
   const previousSlotStart = appointment.slotStart;
+  const { queueNumber } = appointment;
   const staffId = appointment.assignedBy;
   const serviceLabel = serviceLabelOf(appointment.consultationType);
   const trimmedReason = trimReason(reason);
@@ -114,6 +115,7 @@ const cancelAppointmentByResident = async ({ req, appointmentId, residentId, rea
       consultationType: appointment.consultationType,
       reason: trimmedReason,
       freedMissionScheduleId: freedMissionScheduleId ? String(freedMissionScheduleId) : null,
+      queueNumber: queueNumber ?? null,
     },
   });
 

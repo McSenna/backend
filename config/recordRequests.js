@@ -1,9 +1,5 @@
 "use strict";
 
-// Medical records requests: a resident asks for a copy of their records, a
-// doctor or midwife decides, and only an approved request is turned into a PDF
-// and emailed to the resident's verified address (kape, 2026-12-12).
-
 const STATUSES = Object.freeze({
   SUBMITTED: "submitted",
   UNDER_REVIEW: "under_review",

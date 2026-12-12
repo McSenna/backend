@@ -4,6 +4,7 @@ const Notification = require("../../models/Notification");
 const logger = require("../../utils/logger");
 const { sendAppointmentConfirmationEmail } = require("../mailer");
 const { visitLabels } = require("../appointment/visitLabels");
+const { queueNumberText } = require("../../utils/queueNumberText");
 const {
   formatAppointmentDetails,
   formatConsultationTypeLabel,
@@ -35,7 +36,10 @@ const announceAutoConfirm = ({ appointment, updated, staffId, doctorLabel, sendN
     dedupeKey: confirmedNoticeKey(updated),
     type: "appointment_confirmed",
     title: "Appointment confirmed",
-    body: confirmedBody({ labels, appointmentTypeLabel, details, doctorLabel }),
+    body: [
+      confirmedBody({ labels, appointmentTypeLabel, details, doctorLabel }),
+      updated.queueNumber ? `Queue number: ${queueNumberText(updated.queueNumber)}.` : null,
+    ].filter(Boolean).join(" "),
     time: timeLabel,
     tone: "success",
   }).catch((error) => {

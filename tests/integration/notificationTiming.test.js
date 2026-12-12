@@ -161,7 +161,7 @@ const immunizationTiming = async (check, request) => {
   check("the parent's confirmation is written when the visit is assigned, once despite two runs",
     notices.length === 1 && String(notices[0].appointment) === String(visit._id));
   check("it gives the date, time, queue number, place and what to bring",
-    /Thu, Nov 5, 2026/.test(notices[0].body) && /8:00/.test(notices[0].body) && /Queue number: 1\./.test(notices[0].body) && /health booklet/.test(notices[0].body), notices[0].body);
+    /Thu, Nov 5, 2026/.test(notices[0].body) && /8:00/.test(notices[0].body) && /Queue number: Q001\./.test(notices[0].body) && /health booklet/.test(notices[0].body), notices[0].body);
   check("it never names the child", !notices[0].body.includes("Fictional baby"));
   check("no reminder fires this early, so the notice is not a reminder", (await Reminder.countDocuments({ babyId: baby._id, status: "delivered" })) === 0);
 
@@ -187,7 +187,7 @@ const immunizationTiming = async (check, request) => {
   const placed = await request(`/appointments/${pending._id}/assign`, { method: "PATCH", token: midwife.token, body: {} });
   const told = await Notification.find({ recipient: parent.user._id, appointment: pending._id }).lean();
   check("staff placing a waiting request confirms it once, with its queue number",
-    placed.status === 200 && told.length === 1 && /Queue number: \d+\./.test(told[0].body), JSON.stringify(told.map((row) => row.body)));
+    placed.status === 200 && told.length === 1 && /Queue number: Q\d{3}\./.test(told[0].body), JSON.stringify(told.map((row) => row.body)));
   check("the midwife's own copy still arrives", (await Notification.countDocuments({ recipient: midwife.user._id, appointment: pending._id })) === 1);
   const again = await request(`/appointments/${pending._id}/assign`, { method: "PATCH", token: midwife.token, body: {} });
   check("a repeated placement is refused and tells nobody again",
