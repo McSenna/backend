@@ -34,6 +34,9 @@ const automaticallyReschedule=async({appointment,residentId,actorRole,reason='',
   }else if(['bp_checking','prenatal'].includes(row.consultationType)){
    await placeWeekly(row,{session,now,after:old?endOfDay(old):null});
    if(row.schedulingIssue)throw conflict(row.schedulingIssue);
+  }else if(row.source==='doctor_follow_up'){
+   // A follow-up keeps being a dated visit: the next day with room, never the queue.
+   await require('../followUp/change').moveFollowUp({row,after:old,session,now});
   }else{
    row.status='pending';row.slotStart=null;row.slotEnd=null;row.missionSchedule=null;row.scheduledProvider=null;
    row.schedulingNotBeforeOn=old?dayKeyOf(addDays(old,1)):dayKeyOf(now);

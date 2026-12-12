@@ -10,7 +10,10 @@ const { CONSULTATION_CATEGORIES } = require("../../config/consultationCategories
 
 // Weekly visits (immunization) never depend on a mission: older ones booked
 // through a mission keep their time when that mission is edited or deleted.
+// A doctor's follow-up holds a date, so it is never returned to the queue either
+// (services/followUp/missionSync.js takes it off the mission and puts it back).
 const MISSION_SERVICE_FILTER = {
+  source: { $ne: "doctor_follow_up" },
   consultationType: {
     $nin: CONSULTATION_CATEGORIES.filter((category) => category.scheduling === "weekly").map((category) => category.key),
   },

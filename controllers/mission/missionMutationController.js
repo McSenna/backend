@@ -20,6 +20,7 @@ const {
 } = require("../../services/mission/missionRebooking");
 const { assertCategoriesFitDay } = require("../../services/appointment/serviceDayRules");
 const { notifyStillQueued } = require("../../services/doctorQueue/allocation");
+const { syncFollowUpsForMission, detachFollowUps } = require("../../services/followUp/missionSync");
 const { DEFAULT_WINDOWS, assertDateIsFree, logScheduleChange } = require("./missionShared");
 const { assertNotHoliday } = require("../../services/holiday/holidayStore");
 const { dayKeyOf } = require("../../services/immunization/weeklyCalendar");
@@ -52,6 +53,8 @@ exports.createMissionSchedule = asyncHandler(async (req, res) => {
     createdBy: req.user.userId,
   });
 
+  // Follow-ups already held for the day take their times before anyone else is placed.
+  await syncFollowUpsForMission(mission.toObject());
   await processMissionSchedulePriorityQueue(mission._id, { staffId: req.user.userId });
 
   await logScheduleChange({
@@ -104,6 +107,7 @@ exports.updateMissionSchedule = asyncHandler(async (req, res) => {
 
   const updatedMission = await MissionSchedule.findById(mission._id).lean();
   const released = await releaseAppointmentsThatNoLongerFit(updatedMission);
+  await syncFollowUpsForMission(updatedMission);
 
   // Every upcoming mission, not only this one: a visit the edit released may
   // fit an earlier or later mission that still has room.
@@ -132,6 +136,7 @@ exports.deleteMissionSchedule = asyncHandler(async (req, res) => {
     throw notFound("Mission schedule not found.", ERROR_CODES.MISSION_NOT_FOUND);
   }
 
+  await detachFollowUps(mission._id);
   const released = await releaseAllAppointments(mission._id);
   await MissionSchedule.deleteOne({ _id: mission._id });
   await processUpcomingMissionSchedulesPriorityQueue({ staffId: req.user.userId });

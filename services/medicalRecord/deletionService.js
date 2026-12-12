@@ -53,6 +53,7 @@ const deleteMedicalRecord = async (user,body = {}) => {
    const saved = await MedicalRecord.findOneAndUpdate({_id:record._id,updatedAt:expected},update,{session,returnDocument:'after',runValidators:true});
    if (!saved) throw conflict('This medical record has changed. Reload before deleting it.');
    await require('../automaticScheduling/transitions').pauseDeletedEncounter(record,{session,now,actorId:user.userId});
+   await require('../followUp/change').cancelFollowUpOf(record,{session,now,actorId:user.userId});
    deleted = true;
   });
  } finally {await session.endSession();}
