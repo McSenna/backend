@@ -24,6 +24,10 @@ const createChecker = () => {
 };
 
 const startHarness = async () => {
+  // Tests place visits weeks ahead, so the booking window is held open through next month.
+  const opening = new Date();
+  opening.setDate(13);
+  require("../../../services/bookingWindow/window").clock.now = () => opening;
   process.env.JWT_SECRET = process.env.JWT_SECRET || "test-jwt-secret-key-1234567890";
   const replSet = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
   await mongoose.connect(replSet.getUri());

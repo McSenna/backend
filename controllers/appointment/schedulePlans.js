@@ -12,7 +12,13 @@ const doctorOrTeam = (doctorLabel) => doctorLabel || "Medical mission team";
 const patientPossessive = (residentName) =>
   residentName ? `${residentName}'s` : "A patient's";
 
-const assignPlan = ({ missionScheduleId, categoryKey }) => ({
+const planMetadata = ({ missionScheduleId, categoryKey, outsideBookingWindow }) => ({
+  missionScheduleId,
+  categoryKey,
+  ...(outsideBookingWindow ? { outsideBookingWindow: true } : {}),
+});
+
+const assignPlan = ({ missionScheduleId, categoryKey, outsideBookingWindow }) => ({
   route: "appointments.assign",
   notification: {
     type: "appointment_confirmed",
@@ -31,11 +37,11 @@ const assignPlan = ({ missionScheduleId, categoryKey }) => ({
   log: {
     action: "APPOINTMENT_APPROVED",
     description: "Medical staff approved and scheduled an appointment",
-    metadata: { missionScheduleId, categoryKey },
+    metadata: planMetadata({ missionScheduleId, categoryKey, outsideBookingWindow }),
   },
 });
 
-const reassignPlan = ({ missionScheduleId, categoryKey }) => ({
+const reassignPlan = ({ missionScheduleId, categoryKey, outsideBookingWindow }) => ({
   route: "appointments.reassign",
   notification: {
     type: "appointment_rescheduled",
@@ -52,7 +58,7 @@ const reassignPlan = ({ missionScheduleId, categoryKey }) => ({
   log: {
     action: "APPOINTMENT_RESCHEDULED",
     description: "Medical staff rescheduled an appointment",
-    metadata: { missionScheduleId, categoryKey },
+    metadata: planMetadata({ missionScheduleId, categoryKey, outsideBookingWindow }),
   },
 });
 

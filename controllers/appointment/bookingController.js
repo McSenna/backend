@@ -8,6 +8,7 @@ const {
   listBookingOptions,
   listResidentAppointments,
 } = require("../../services/appointment/bookingService");
+const { bookingWindowOf } = require("../../services/bookingWindow/window");
 
 const CONFIRMED_MESSAGE = "Your appointment is confirmed.";
 const QUEUED_MESSAGE =
@@ -75,3 +76,5 @@ exports.getMyAppointments = asyncHandler(async (req, res) => {
     appointments,
   });
 });
+
+exports.getBookingWindow = asyncHandler(async (req, res) => res.json({ success: true, ...bookingWindowOf() }));

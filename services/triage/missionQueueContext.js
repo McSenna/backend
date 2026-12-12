@@ -10,7 +10,7 @@ const { isServiceDay } = require("../appointment/serviceDayRules");
 const logger = require("../../utils/logger");
 
 const PENDING_SELECT =
-  "consultationType createdAt ageTier prioritySortKey ageAtSubmission reschedulePriorityAt childDateOfBirth clinicalDueOn schedulingNotBeforeOn _id";
+  "consultationType createdAt ageTier prioritySortKey ageAtSubmission reschedulePriorityAt childDateOfBirth clinicalDueOn schedulingNotBeforeOn source _id";
 
 const buildMissionCategoryMap = (mission) => {
   const map = new Map();

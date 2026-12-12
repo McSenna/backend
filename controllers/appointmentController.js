@@ -5,6 +5,7 @@ const {
   createAppointment,
   getBookingOptions,
   getMyAppointments,
+  getBookingWindow,
 } = require("./appointment/bookingController");
 const {
   getPendingAppointments,
@@ -36,6 +37,7 @@ module.exports = {
   createAppointment,
   getBookingOptions,
   getMyAppointments,
+  getBookingWindow,
   getPendingAppointments,
   listAppointments,
   getQueueOverview,

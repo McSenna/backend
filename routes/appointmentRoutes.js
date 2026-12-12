@@ -27,6 +27,7 @@ router.get("/appointment-providers", auth, appointmentController.listServiceProv
 
 router.post("/appointments", auth, roleCheck(RESIDENT), appointmentController.createAppointment);
 router.get("/appointments/booking-options", auth, roleCheck(RESIDENT), appointmentController.getBookingOptions);
+router.get("/appointments/booking-window", auth, roleCheck(["resident", ...STAFF_READ]), appointmentController.getBookingWindow);
 router.get("/appointments/me", auth, roleCheck(RESIDENT), appointmentController.getMyAppointments);
 
 router.get("/appointments/:id/reschedule-options", auth, redactIntakeForDoctors, roleCheck(RESIDENT_OR_STAFF), appointmentController.getRescheduleOptions);

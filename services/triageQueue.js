@@ -11,6 +11,7 @@ const { todayBounds } = require("../utils/dateWindow");
 const { dayKeyOfDate } = require("./holiday/holidayRules");
 const { findHolidayOn } = require("./holiday/holidayStore");
 const { doctorOnDutyLabel } = require("./provider/doctorOnDuty");
+const { bookingWindowOf, isWindowExempt } = require("./bookingWindow/window");
 
 const normalizeDayStart = (value) => {
   const date = new Date(value);
@@ -100,9 +101,12 @@ const processMissionSchedulePriorityQueue = async (missionScheduleId, { staffId,
   // The doctor on duty, never whoever happened to trigger this run (often an admin).
   const doctorLabel = await doctorOnDutyLabel(mission);
   const now = new Date();
+  // Resident requests wait until their month opens. Staff assignment is not held by this.
+  const pastWindow = dayKeyOfDate(mission.date) > bookingWindowOf().openThrough;
   let assigned = 0;
 
   for (const appointment of pending) {
+    if (pastWindow && !isWindowExempt(appointment)) continue;
     // Cheap pre-check on the snapshot; the claim re-plans under the lock.
     if (!planSlotFor({ appointment, mission, missionCategoryMap, bookedSim })) continue;
 
