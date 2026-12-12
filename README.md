@@ -75,6 +75,21 @@ REST and Socket.IO accept the same origins. Without `NODE_ENV=production`
 (local development), any localhost or private-network origin is also accepted,
 so Expo's changing web port and Wi-Fi address keep working.
 
+## Booking window, follow-ups and queue numbers
+
+- Residents' doctor requests (general checkup, consultation) are dated only up to the end of this month before the 13th, and up to the end of next month from the 13th (`config/bookingWindow.js`). Staff assignment, doctor follow-ups and BHW referrals are not held by it.
+- A doctor's follow-up date books a confirmed visit when the visit is completed. A full or closed date refuses the completion and names the next open one.
+- Every confirmed visit has a queue number per day and line (`Q001`). It is a ticket, not the call order.
+- No cron job. The one-minute worker records each month's opening once, tells residents and fills missing numbers. The month already open at first deployment is not announced.
+
+Deploying, in order:
+
+1. `npm run migrate:automatic-scheduling`, read the counts, then `npm run migrate:automatic-scheduling -- --apply` (from the earlier request-only change, not yet applied).
+2. Deploy the API.
+3. `npm run migrate:doctor-follow-ups`, read the counts, then add `-- --apply`. Applying notifies each resident it books.
+4. Deploy the web build from `maslogCare/`.
+5. Check both Render services. `backend-23nr`, which the live site calls, does not deploy by itself.
+
 ## Email (Brevo)
 
 Every email goes through `services/mailer/mailService.js`, which calls Brevo's
