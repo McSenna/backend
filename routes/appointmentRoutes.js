@@ -7,6 +7,7 @@ const missionController = require("../controllers/missionController");
 const appointmentController = require("../controllers/appointmentController");
 const medicalRecordController = require("../controllers/medicalRecordController");
 const intakeController = require("../controllers/provider/intakeController");
+const walkInController = require("../controllers/appointment/walkInController");
 const { redactIntakeForDoctors } = require("../middleware/intakeRedaction");
 
 const router = express.Router();
@@ -35,6 +36,10 @@ router.patch("/appointments/:id/reschedule", auth, redactIntakeForDoctors, roleC
 // Only the resident checks in, on the visit day; staff call in checked-in patients only.
 router.patch("/appointments/:id/check-in", auth, roleCheck(RESIDENT), appointmentController.checkInAppointment);
 router.patch("/appointments/:id/cancel", auth, redactIntakeForDoctors, roleCheck(RESIDENT_OR_STAFF), appointmentController.cancelAppointment);
+
+// A clinical line adds someone who arrived without a booking.
+router.post("/appointments/walk-in", auth, roleCheck(CLINICAL_WRITE), walkInController.addWalkIn);
+router.post("/appointments/walk-in/residents", auth, roleCheck(CLINICAL_WRITE), walkInController.findWalkInResidents);
 
 // The clinical line that runs the visit moves a waiting patient up or back.
 router.patch("/appointments/:id/priority", auth, redactIntakeForDoctors, roleCheck(CLINICAL_WRITE), appointmentController.setAppointmentPriority);
