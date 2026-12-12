@@ -12,6 +12,7 @@ const {
   listAppointments,
   getQueueOverview,
   getAnalyticsByCategory,
+  getMonthSchedule,
 } = require("./appointment/queueController");
 const {
   assignAppointment,
@@ -42,6 +43,7 @@ module.exports = {
   listAppointments,
   getQueueOverview,
   getAnalyticsByCategory,
+  getMonthSchedule,
   assignAppointment,
   reassignAppointment,
   rejectAppointment,

@@ -46,6 +46,7 @@ router.patch("/appointments/:id/priority", auth, redactIntakeForDoctors, roleChe
 
 router.get("/appointments/pending", auth, redactIntakeForDoctors, roleCheck(STAFF_READ), appointmentController.getPendingAppointments);
 router.get("/appointments", auth, redactIntakeForDoctors, roleCheck(STAFF_READ), appointmentController.listAppointments);
+router.get("/appointments/schedule", auth, redactIntakeForDoctors, roleCheck(STAFF_READ), appointmentController.getMonthSchedule);
 router.get("/appointments/overview", auth, roleCheck(STAFF_READ), appointmentController.getQueueOverview);
 router.get("/appointments/analytics/by-category", auth, roleCheck(STAFF_READ), appointmentController.getAnalyticsByCategory);
 router.get("/appointments/suggest-slot", auth, roleCheck(STAFF_ADMIN), appointmentController.suggestSlot);

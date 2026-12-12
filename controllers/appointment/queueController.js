@@ -16,6 +16,7 @@ const {
   loadCategoryAnalytics,
 } = require("../../services/appointment/analyticsService");
 const { loadImmunizationBookingSummary } = require("../../services/immunization/bookingOutcome");
+const { monthSchedule } = require("../../services/schedule/month");
 
 const resolveVisibleKeys = (req) => {
   const { scopeRole, categoryKeys } = resolveQueueScope(req);
@@ -81,4 +82,10 @@ exports.getAnalyticsByCategory = asyncHandler(async (req, res) => {
     message: "Analytics loaded successfully.",
     analytics,
   });
+});
+
+exports.getMonthSchedule = asyncHandler(async (req, res) => {
+  const { visibleKeys } = resolveVisibleKeys(req);
+  const schedule = await monthSchedule({ month: req.query.month, categoryKeys: visibleKeys });
+  return res.json({ success: true, message: "Schedule loaded successfully.", ...schedule });
 });
