@@ -80,6 +80,11 @@ const AppointmentSchema = new mongoose.Schema(
 
     approvedAt: { type: Date, default: null },
 
+    // Set by the resident on the visit day (services/queueCall/checkIn.js). Only a
+    // check-in made on the day the slot falls on counts, so a visit moved to another
+    // day after checking in has to be checked in again.
+    checkedInAt: { type: Date, default: null },
+
     processingAt: { type: Date, default: null },
 
     completedAt: { type: Date, default: null },
@@ -131,6 +136,8 @@ function pushStatusHistory(appointment, status, changedBy = null, note = "") {
 
 AppointmentSchema.index({ status: 1, prioritySortKey: 1, createdAt: 1 });
 AppointmentSchema.index({ missionSchedule: 1, slotStart: 1 });
+// One service line's visits for a day: the call-in queue (services/queueCall).
+AppointmentSchema.index({ consultationType: 1, slotStart: 1, status: 1 });
 
 AppointmentSchema.index({ status: 1, completedAt: -1 });
 AppointmentSchema.index({ immunizationVisitKey: 1 }, { unique: true, partialFilterExpression: { immunizationVisitKey: { $type: "string" } } });

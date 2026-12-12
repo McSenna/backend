@@ -14,6 +14,9 @@ const { currentItemNames, withCurrentNames } = require("./dispensedNames");
 
 const ROW_FIELDS = "source serviceType completedAt providerName providerRole provider resident masterResidentId createdBy createdAt updatedAt recordStatus workflowStatus immunizationProgress immunizationBabyId";
 const RESIDENT_FIELDS = "fullname dateOfBirth gender";
+// Rows also read the account's master list ID, so an appointment record and a paper
+// record of one person share a patient key (masterlistPresenter.patientKeyOf).
+const ROW_RESIDENT_FIELDS = `${RESIDENT_FIELDS} masterResidentId`;
 const PERSON_FIELDS = "fullname role";
 
 const pageOf = (criteria) => {
@@ -41,7 +44,7 @@ const serviceCountsFor = async (filter) => {
 // The list's row shape. Realtime publishes records through these two helpers
 // (realtime/publishers/medicalRecords.js), so pushed rows match listed rows.
 const masterlistRowQuery = (filter) =>
-  MedicalRecord.find(filter).select(ROW_FIELDS).populate("resident", RESIDENT_FIELDS).populate("provider", PERSON_FIELDS).populate("immunizationBabyId", "name dateOfBirth");
+  MedicalRecord.find(filter).select(ROW_FIELDS).populate("resident", ROW_RESIDENT_FIELDS).populate("provider", PERSON_FIELDS).populate("immunizationBabyId", "name dateOfBirth");
 
 const presentMasterlistRows = async (records) => {
   const context = await contextFor(records);
@@ -100,7 +103,7 @@ const loadScopedRecord = async (user, id, allowedKeys = readableServiceKeys) => 
   const recordId = assertValidObjectId(id, "medical record");
   const record = await MedicalRecord.findById(recordId)
     .populate("immunizationBabyId", "name dateOfBirth")
-    .populate("resident", RESIDENT_FIELDS)
+    .populate("resident", ROW_RESIDENT_FIELDS)
     .populate("provider", PERSON_FIELDS)
     .populate("createdBy", PERSON_FIELDS)
     .populate("updatedBy", PERSON_FIELDS)

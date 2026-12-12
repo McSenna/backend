@@ -90,6 +90,8 @@ const readChecks = async ({ request }, check, people, visits) => {
 const actionChecks = async ({ request }, check, people, visits) => {
   console.log("\nAction replies sent to doctors carry no intake text");
   const { otherDoctor } = people;
+  // Only a patient checked in on the visit day can be called in, so the visit is moved to now first.
+  await Appointment.updateOne({ _id: visits.unnamed._id }, { $set: { slotStart: new Date(), checkedInAt: new Date() } });
   const serving = await request(`/appointments/${visits.unnamed._id}/processing`, { method: "PATCH", token: otherDoctor.token });
   check("starting a visit replies without the text", serving.status === 200 && !JSON.stringify(serving.body).includes(REASON), JSON.stringify(serving.body).slice(0, 200));
   const declined = await request(`/appointments/${visits.pending._id}/reject`, { method: "PATCH", token: otherDoctor.token, body: { reason: "Synthetic decline" } });

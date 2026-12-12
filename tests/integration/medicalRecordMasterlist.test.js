@@ -3,7 +3,9 @@
 // Medical Records Masterlist, staff side: who may encode and see what,
 // validation, duplicate warnings, retries and edit history.
 
+const mongoose = require("mongoose");
 const MedicalRecord = require("../../models/MedicalRecord");
+const User = require("../../models/User");
 const SystemLog = require("../../models/SystemLog");
 const h = require("./helpers/medicalRecordHarness");
 
@@ -160,6 +162,34 @@ async function editing(staff, record) {
   check("the audit holds no reading", !JSON.stringify(log?.metadata ?? {}).includes("128"));
 }
 
+async function patientKeys(staff) {
+  console.log("\nEvery row names its patient, so one person's visits and paper records group together");
+  const linked = await h.createStaff("resident");
+  await User.updateOne({ _id: linked._id }, { masterResidentId: "TEST-F" });
+  const unlinked = await h.createStaff("resident");
+  const visit = (resident, day) => ({
+    source: "appointment",
+    resident: resident._id,
+    appointment: new mongoose.Types.ObjectId(),
+    provider: staff.doctor._id,
+    providerRole: "doctor",
+    serviceType: "general_checkup",
+    assessment: "Routine visit",
+    completedAt: new Date(Date.UTC(2024, 5, day)),
+  });
+  await MedicalRecord.insertMany([visit(linked, 1), visit(unlinked, 2)]);
+
+  const rows = (await search(staff.admin, { limit: 100 })).body.records ?? [];
+  const keys = (predicate) => rows.filter(predicate).map((row) => row.patientKey);
+  const encoded = keys((row) => row.source !== "appointment");
+  check("encoded records carry their master list ID", encoded.length === 3 && encoded.every((key) => key === "msl:TEST-F"), JSON.stringify(encoded));
+  const viaLinked = keys((row) => row.source === "appointment" && row.resident.fullName === linked.fullname);
+  check("a visit through a linked account joins the same patient", viaLinked[0] === "msl:TEST-F", JSON.stringify(viaLinked));
+  const viaUnlinked = keys((row) => row.source === "appointment" && row.resident.fullName === unlinked.fullname);
+  check("an account with no master list link is its own patient", viaUnlinked[0] === `acct:${unlinked._id}`, JSON.stringify(viaUnlinked));
+  check("no row carries a key for someone else", rows.every((row) => row.patientKey !== null));
+}
+
 (async () => {
   let crashed = false;
   try {
@@ -176,6 +206,7 @@ async function editing(staff, record) {
     await scopeAndSummary(staff);
     await editing(staff, record);
     check("records are never deleted", (await MedicalRecord.countDocuments()) === 3);
+    await patientKeys(staff);
   } catch (error) {
     crashed = true;
     console.log(`  FAIL  suite crashed: ${error?.stack}`);

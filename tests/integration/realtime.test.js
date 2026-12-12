@@ -17,6 +17,7 @@ const Appointment = require("../../models/Appointment");
 const MedicalRecord = require("../../models/MedicalRecord");
 const Notification = require("../../models/Notification");
 const InventoryItem = require("../../models/InventoryItem");
+const PreConsultation = require("../../models/PreConsultation");
 const { createChecker } = require("./helpers/appointmentHarness");
 const { createAccount, waitFor, expectSilence, nextConnect } = require("./helpers/realtimeHarness");
 
@@ -100,6 +101,24 @@ const run = async (baseUrl, check) => {
   await InventoryItem.create({ name: "Test item", category: "Medicine", unit: "box", createdBy: admin.user._id });
   check("staff receive inventory changes", Boolean(await stockEvent));
   check("residents receive no inventory changes", await expectSilence(sockets.residentA, "inventoryItem:created"));
+
+  // The dashboard health summary: admins hear "reload" for allergy answers, and nothing else travels.
+  const answer = (value) => ({ answer: value, details: "" });
+  const summaryEvent = waitFor(sockets.admin, "healthSummary:resync");
+  const form = await PreConsultation.create({
+    resident: residentA.user._id, medicalHistory: answer("no"), currentMedications: answer("no"),
+    allergies: { answer: "yes", details: "Test allergy detail" }, completedAt: new Date(),
+  });
+  const summaryPayload = await summaryEvent;
+  check("admins are told to reload the health summary", summaryPayload !== null && Object.keys(summaryPayload).length === 0, JSON.stringify(summaryPayload));
+  check("staff who are not admins hear nothing", await expectSilence(sockets.doctor, "healthSummary:resync"));
+  check("the resident hears nothing", await expectSilence(sockets.residentA, "healthSummary:resync"));
+  const quiet = expectSilence(sockets.admin, "healthSummary:resync");
+  await PreConsultation.updateOne({ _id: form._id }, { $set: { medicalHistory: answer("yes") } });
+  check("an answer the summary does not count sends nothing", await quiet);
+  const editEvent = waitFor(sockets.admin, "healthSummary:resync");
+  await PreConsultation.updateOne({ _id: form._id }, { $set: { allergies: answer("unsure") } });
+  check("a changed allergy answer reloads the summary", (await editEvent) !== null);
 
   const kicked = waitFor(sockets.residentB, "disconnect");
   await User.updateOne({ _id: residentB.user._id }, { $set: { status: "suspended" } });

@@ -5,6 +5,7 @@ const Appointment = require("../../models/Appointment");
 const { CONSULTATION_CATEGORIES } = require("../../config/consultationCategories");
 const { todayBounds } = require("../../utils/dateWindow");
 const { BOOKED_STATUSES, SLOT_OCCUPYING_STATUSES, queueFilter } = require("../queueScope");
+const { withCallOrder } = require("../queueCall/callOrder");
 
 const overviewFacets = (match, start, end) =>
   Appointment.aggregate([
@@ -58,15 +59,16 @@ const loadQueueOverview = async (visibleKeys) => {
   const statusCounts = countsFrom(facets?.byStatus);
   const categoryCounts = countsFrom(facets?.byCategory);
 
-  const schedule = await Appointment.find({
+  const rows = await Appointment.find({
     ...match,
     status: { $in: SLOT_OCCUPYING_STATUSES },
     slotStart: { $gte: start, $lt: end },
   })
     .sort({ slotStart: 1 })
-    .populate("resident", "fullname profilePhoto")
-    .select("consultationType status slotStart slotEnd resident")
+    .populate("resident", "fullname profilePhoto dateOfBirth")
+    .select("consultationType status slotStart slotEnd resident checkedInAt childDateOfBirth")
     .lean();
+  const schedule = withCallOrder(rows, { start, end });
 
   return {
     stats: {

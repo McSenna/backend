@@ -42,27 +42,42 @@ const residentOf = (record, identities) => {
   );
 };
 
+// Who the record belongs to, for grouping one patient's records: the master list ID,
+// or the account when it has no master list link. Null when the record has no
+// resident (no account, or its master list record was removed), so it stays alone.
+const patientKeyOf = (record, resident) => {
+  if (resident.missing) return null;
+  if (!isAppointmentSource(record.source)) return record.masterResidentId ? `msl:${record.masterResidentId}` : null;
+  const account = record.resident && typeof record.resident === "object" ? record.resident : null;
+  if (account?.masterResidentId) return `msl:${account.masterResidentId}`;
+  return account?._id ? `acct:${idOf(account)}` : null;
+};
+
 const providerLabel = (record) => record.provider?.fullname || record.providerName || "";
 
-const toMasterlistRow = (record, { identities, linkage }) => ({
-  _id: idOf(record),
-  source: record.source || MEDICAL_RECORD_SOURCES.APPOINTMENT,
-  serviceType: record.serviceType,
-  serviceLabel: getCategory(record.serviceType)?.label ?? record.serviceType,
-  visitDate: record.completedAt,
-  providerName: providerLabel(record),
-  providerRole: record.providerRole ?? record.provider?.role ?? null,
-  resident: residentOf(record, identities),
-  linkage: linkageOfRecord(record, linkage),
-  createdAt: record.createdAt,
-  updatedAt: record.updatedAt,
-  createdById: idOf(record.createdBy),
-  providerId: idOf(record.provider),
-  recordStatus: record.recordStatus,
-  workflowStatus: record.workflowStatus,
-  immunizationProgress: record.immunizationProgress,
-  baby: record.immunizationBabyId?.name ? {_id:idOf(record.immunizationBabyId),name:record.immunizationBabyId.name,dateOfBirth:record.immunizationBabyId.dateOfBirth} : null,
-});
+const toMasterlistRow = (record, { identities, linkage }) => {
+  const resident = residentOf(record, identities);
+  return {
+    _id: idOf(record),
+    source: record.source || MEDICAL_RECORD_SOURCES.APPOINTMENT,
+    serviceType: record.serviceType,
+    serviceLabel: getCategory(record.serviceType)?.label ?? record.serviceType,
+    visitDate: record.completedAt,
+    providerName: providerLabel(record),
+    providerRole: record.providerRole ?? record.provider?.role ?? null,
+    resident,
+    patientKey: patientKeyOf(record, resident),
+    linkage: linkageOfRecord(record, linkage),
+    createdAt: record.createdAt,
+    updatedAt: record.updatedAt,
+    createdById: idOf(record.createdBy),
+    providerId: idOf(record.provider),
+    recordStatus: record.recordStatus,
+    workflowStatus: record.workflowStatus,
+    immunizationProgress: record.immunizationProgress,
+    baby: record.immunizationBabyId?.name ? {_id:idOf(record.immunizationBabyId),name:record.immunizationBabyId.name,dateOfBirth:record.immunizationBabyId.dateOfBirth} : null,
+  };
+};
 
 // Clinical staff edit records they encoded while their role still runs that
 // service. Administrators have read-only access, including to legacy records.

@@ -28,6 +28,7 @@ const {
 const { readCompletionOrders } = require("../../services/clinicalOrder/completionOrders");
 const { logCompletionOrders } = require("../../services/clinicalOrder/orderAudit");
 const { forStaff } = require("../../services/clinicalOrder/orderView");
+const { autoCallAfter } = require("../../services/queueCall/autoCall");
 
 exports.completeAppointment = asyncHandler(async (req, res) => {
   const id = assertValidObjectId(req.params.id, "appointment");
@@ -85,6 +86,9 @@ exports.completeAppointment = asyncHandler(async (req, res) => {
     throw error;
   }
 
+  // The room is free now: the doctor's line calls the next checked-in patient.
+  const nextCalled = await autoCallAfter({ visit: existing, trigger: "completion" });
+
   const [appointment, medicalRecord] = await loadCompletedPair(id, recordId);
 
   for (const entry of dispensed) {
@@ -125,5 +129,6 @@ exports.completeAppointment = asyncHandler(async (req, res) => {
       prescriptions: savedOrders.prescriptions.map(forStaff),
       labRequests: savedOrders.labRequests.map(forStaff),
     },
+    nextCalled: nextCalled ? { _id: nextCalled._id } : null,
   });
 });

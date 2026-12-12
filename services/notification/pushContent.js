@@ -9,6 +9,7 @@ const APPOINTMENT_BODIES = Object.freeze({
   appointment_declined: "Your appointment request has been declined.",
   appointment_completed: "Your appointment has been completed.",
   appointment_processing: "Your appointment is now being processed.",
+  appointment_called: "It is your turn. Please go in now.",
 });
 const SCHEDULE_PREFIXES = Object.freeze({
   appointment_confirmed: "Your appointment is confirmed",

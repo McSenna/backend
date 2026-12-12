@@ -18,4 +18,5 @@ module.exports = [
   require("./systemLogs"),
   ...require("./immunizationSettings"),
   ...require("./appointmentAutomation"),
+  require("./healthSummary"),
 ];

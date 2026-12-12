@@ -14,6 +14,7 @@ const {badRequest,conflict,notFound} = require('../../utils/AppError');
 const {assertCompletionDayReached} = require('../appointment/serviceDayRules');
 const {assertVisitCompletionOpen} = require('./completionWindow');
 const {visitDoseFilter} = require('./visitDoses');
+const {autoCallAfter} = require('../queueCall/autoCall');
 
 const completeImmunizationVisit = async (user,body) => {
   assertMidwife(user);
@@ -49,6 +50,8 @@ const completeImmunizationVisit = async (user,body) => {
       result={appointment:appointment.toObject(),medicalRecord:record.toObject(),nextAppointment};
     });
   } finally {await session.endSession();}
+  // The room is free once the visit is closed, so the next checked-in patient is called.
+  await autoCallAfter({visit:result.appointment,trigger:'completion'});
   return result;
 };
 module.exports = {completeImmunizationVisit};

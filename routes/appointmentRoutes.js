@@ -31,6 +31,8 @@ router.get("/appointments/me", auth, roleCheck(RESIDENT), appointmentController.
 
 router.get("/appointments/:id/reschedule-options", auth, redactIntakeForDoctors, roleCheck(RESIDENT_OR_STAFF), appointmentController.getRescheduleOptions);
 router.patch("/appointments/:id/reschedule", auth, redactIntakeForDoctors, roleCheck(RESIDENT_OR_STAFF), appointmentController.rescheduleAppointment);
+// Only the resident checks in, on the visit day; staff call in checked-in patients only.
+router.patch("/appointments/:id/check-in", auth, roleCheck(RESIDENT), appointmentController.checkInAppointment);
 router.patch("/appointments/:id/cancel", auth, redactIntakeForDoctors, roleCheck(RESIDENT_OR_STAFF), appointmentController.cancelAppointment);
 
 router.get("/appointments/pending", auth, redactIntakeForDoctors, roleCheck(STAFF_READ), appointmentController.getPendingAppointments);

@@ -22,6 +22,7 @@ const { signedInClinician } = require("./validation");
 const { releaseVaccineDose } = require("./vaccineStock");
 const { planDoseWrites, readSubmission } = require("./visitSubmission");
 const { recordCompletedVisit } = require("./visitRecord");
+const { autoCallAfter } = require("../queueCall/autoCall");
 
 const clockManila = (now) =>
   new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Manila", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(now);
@@ -78,6 +79,7 @@ const recordImmunizationVisit = async (user, body) => {
   const clinician = await signedInClinician(user);
   const session = await mongoose.startSession();
   let result;
+  let visit;
   try {
     await session.withTransaction(async () => {
       const now = new Date();
@@ -110,6 +112,7 @@ const recordImmunizationVisit = async (user, body) => {
       await require("./medicalRecordSummary").syncImmunizationMedicalRecord(baby, schedule, user, session);
       await require("./reminderWorker").cancelPendingForBaby(baby._id, session);
       const nextAppointment = await require("./appointmentSync").syncImmunizationAppointment(baby._id, { session, actorId: user.userId });
+      visit = { consultationType: appointment.consultationType, slotStart: appointment.slotStart };
       result = { appointmentId: String(appointment._id), medicalRecordId: String(recordId), recordedDoseKeys: visitScreen.givenDoseKeys, nextAppointment };
     });
   } catch (error) {
@@ -118,6 +121,8 @@ const recordImmunizationVisit = async (user, body) => {
   } finally {
     await session.endSession();
   }
+  // The room is free once the visit is closed, so the next checked-in patient is called.
+  await autoCallAfter({ visit, trigger: "completion" });
   return result;
 };
 

@@ -114,6 +114,11 @@ const utcDay = (day) => new Date(`${day}T00:00:00.000Z`);
     assert.equal((await Appointment.findById(visit._id).lean()).status, "processing");
     assert.equal(await MedicalRecord.countDocuments({ appointment: visit._id }), 0);
 
+    // The midwife line calls in by itself: with the room free after step 7, the next
+    // checked-in visit is called. The unlinked visit from step 2 is closed so only Liam's is in the room.
+    await Appointment.updateMany({ _id: { $ne: visit._id }, status: "processing" }, { $set: { status: "completed", completedAt: new Date() } });
+    const waiting = await Appointment.create({ resident: mother._id, consultationType: "immunization", status: "confirmed", slotStart: new Date(`${today}T09:00:00+08:00`), checkedInAt: new Date(), ageTier: 0, prioritySortKey: 0 });
+
     // 7. Happy path: three doses, three batches down by one, visit completed, next visit booked.
     const done = await record(liam, visit, [
       { doseKey: "penta-1", batchId: penA, site: "Left thigh" },
@@ -122,6 +127,7 @@ const utcDay = (day) => new Date(`${day}T00:00:00.000Z`);
     ], { weightKg: 4.6, temperatureC: 36.7, notes: "Watch for fever tonight." });
     assert.equal(done.status, 200, JSON.stringify(done.body));
     assert.deepEqual(done.body.recordedDoseKeys, ["penta-1", "opv-1", "pcv-1"]);
+    assert.equal((await Appointment.findById(waiting._id).lean()).status, "processing", "the next checked-in visit is called in");
     const penta1 = await Dose.findOne({ babyId: liam._id, doseKey: "penta-1" }).lean();
     assert.equal(penta1.state, "administered");
     assert.equal(penta1.administeredOn, today);

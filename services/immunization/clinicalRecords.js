@@ -9,6 +9,7 @@ const {targetDate,todayManila} = require('./calendar');
 const {assertRevision} = require('./doseRevision');
 const {badRequest,conflict} = require('../../utils/AppError');
 const {assertDoseAgeReached,assertGivenAtAge} = require('./doseEligibility');
+const {autoCallAfter} = require('../queueCall/autoCall');
 
 const inBabyTransaction = async (user,body,operation,{clinicalChange = true} = {}) => {
   assertMidwife(user);
@@ -44,6 +45,9 @@ const inBabyTransaction = async (user,body,operation,{clinicalChange = true} = {
     if (error.code === 11000) throw conflict('This dose has already been recorded. Reload the checklist.');
     throw error;
   } finally {await session.endSession();}
+  // A dose save can close today's visit (every dose recorded), which frees the room.
+  // The call only happens once the line has started, so the first call stays with the staff.
+  if (clinicalChange) await autoCallAfter({visit:{consultationType:'immunization',slotStart:new Date()},trigger:'dose_record'});
   return nextAppointment;
 };
 const previousValue = (current) => {
