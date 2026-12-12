@@ -36,6 +36,7 @@ const VALID_ACTIONS = [
   "APPOINTMENT_RESCHEDULED",
   "APPOINTMENT_PROCESSING",
   "APPOINTMENT_COMPLETED",
+  "APPOINTMENT_FOLLOW_UP_CREATED",
   "APPOINTMENT_HISTORY_EXPORTED",
   // One entry per step of an appointment text, written by the SMS worker (role "system").
   "SMS_QUEUED",
