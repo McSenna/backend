@@ -2,6 +2,7 @@
 
 const { getQueueRole } = require("../../config/consultationCategories");
 const { priorityOf } = require("../../utils/priorityQueue");
+const { dayKeyOf } = require("../immunization/weeklyCalendar");
 
 // A visit still waiting for its turn. "processing" is the visit in the room.
 const WAITING_STATUSES = Object.freeze(["confirmed", "rescheduled"]);
@@ -26,6 +27,14 @@ const isCheckedInFor = (row, bounds) =>
 /** Waiting, checked in today, and so free to be called. Nobody else is ever called. */
 const isCallable = (row, bounds) => WAITING_STATUSES.includes(row?.status) && isCheckedInFor(row, bounds);
 
+const MARK_RANK = Object.freeze({ emergency: 0, priority: 1 });
+
+/** The staff mark in force: null once the visit has moved off the day it was made for. */
+const callMarkOf = (row) =>
+  row?.callPriority && row.slotStart && row.callPriorityDay === dayKeyOf(new Date(row.slotStart)) ? row.callPriority : null;
+
+const markRank = (row) => MARK_RANK[callMarkOf(row)] ?? 2;
+
 /**
  * The project's priority groups (utils/priorityQueue.js), taken at call time as the
  * pending queue already does. An immunization is for the child, so the child's age counts.
@@ -33,11 +42,13 @@ const isCallable = (row, bounds) => WAITING_STATUSES.includes(row?.status) && is
 const callGroupOf = (row, now) => priorityOf(row?.childDateOfBirth ?? row?.resident?.dateOfBirth, now).group;
 
 /**
- * Who is called first among the checked-in: priority group, then the booked slot,
- * then the id so two runs over the same rows always agree. A late check-in therefore
+ * Who is called first among the checked-in: a staff emergency or priority mark,
+ * then the priority group, then the booked slot, then the id so two runs over the same rows always agree. A late check-in therefore
  * rejoins at its group and slot, not at the back of the line.
  */
 const byCallOrder = (now) => (a, b) => {
+  const mark = markRank(a) - markRank(b);
+  if (mark !== 0) return mark;
   const group = callGroupOf(a, now) - callGroupOf(b, now);
   if (group !== 0) return group;
   const slot = timeOf(a.slotStart) - timeOf(b.slotStart);
@@ -74,7 +85,11 @@ const withCallOrder = (rows, bounds, now = new Date()) => {
   });
   const ranks = new Map();
   lines.forEach((lineRows) => rankCallOrder(lineRows, bounds, now).forEach((rank, id) => ranks.set(id, rank)));
-  return rows.map((row) => ({ ...withoutBirthDates(row), callRank: ranks.get(String(row._id)) ?? null }));
+  return rows.map(({ callPriorityDay, ...row }) => ({
+    ...withoutBirthDates(row),
+    callPriority: callMarkOf({ ...row, callPriorityDay }),
+    callRank: ranks.get(String(row._id)) ?? null,
+  }));
 };
 
-module.exports = { WAITING_STATUSES, isCheckedInFor, isCallable, callGroupOf, byCallOrder, rankCallOrder, withCallOrder };
+module.exports = { WAITING_STATUSES, isCheckedInFor, isCallable, callGroupOf, callMarkOf, byCallOrder, rankCallOrder, withCallOrder };

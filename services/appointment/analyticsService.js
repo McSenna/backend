@@ -66,7 +66,7 @@ const loadQueueOverview = async (visibleKeys) => {
   })
     .sort({ slotStart: 1 })
     .populate("resident", "fullname profilePhoto dateOfBirth")
-    .select("consultationType status slotStart slotEnd resident checkedInAt childDateOfBirth queueNumber")
+    .select("consultationType status slotStart slotEnd resident checkedInAt childDateOfBirth queueNumber callPriority callPriorityDay")
     .lean();
   const schedule = withCallOrder(rows, { start, end });
 

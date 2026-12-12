@@ -113,6 +113,11 @@ const AppointmentSchema = new mongoose.Schema(
     // day after checking in has to be checked in again.
     checkedInAt: { type: Date, default: null },
 
+    // Staff put this patient ahead of the usual call order (services/queueCall/priority.js).
+    // It counts only while the visit is still on `callPriorityDay`.
+    callPriority: { type: String, enum: ["priority", "emergency", null], default: null },
+    callPriorityDay: { type: String, default: null },
+
     processingAt: { type: Date, default: null },
 
     completedAt: { type: Date, default: null },

@@ -24,7 +24,7 @@ const {
   rescheduleAppointment,
   getRescheduleOptions,
 } = require("./appointment/residentActionController");
-const { checkInAppointment } = require("./appointment/checkInController");
+const { checkInAppointment, setAppointmentPriority } = require("./appointment/checkInController");
 const {
   STAFF_ROLES,
   SLOT_OCCUPYING_STATUSES,
@@ -49,6 +49,7 @@ module.exports = {
   rescheduleAppointment,
   getRescheduleOptions,
   checkInAppointment,
+  setAppointmentPriority,
   suggestSlot,
   STAFF_ROLES,
   SLOT_OCCUPYING_STATUSES,

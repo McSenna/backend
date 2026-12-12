@@ -42,6 +42,17 @@ check(
 check("the patient in the room is not waiting to be called", !isCallable(visit("d", { slot: "09:00", checkedIn: at("08:40"), status: "processing" }), bounds));
 check("a cancelled visit is never called", !isCallable(visit("e", { slot: "09:00", checkedIn: at("08:40"), status: "cancelled" }), bounds));
 
+console.log("\nStaff marks");
+const marked = (row, level, day = "2026-12-14") => ({ ...row, callPriority: level, callPriorityDay: day });
+const plain = visit("plain", { slot: "08:00", checkedIn: at("07:50"), dob: "2026-06-01" });
+const urgent = marked(visit("urgent", { slot: "11:00", checkedIn: at("08:10") }), "priority");
+const critical = marked(visit("critical", { slot: "12:00", checkedIn: at("09:59") }), "emergency");
+const stale = marked(visit("stale", { slot: "07:00", checkedIn: at("06:50") }), "emergency", "2026-12-07");
+check(
+  "emergency, then priority, then age group and slot",
+  [plain, stale, urgent, critical].sort(byCallOrder(now)).map((row) => row._id).join() === "critical,urgent,plain,stale"
+);
+
 console.log("\nCall order");
 const adultEarly = visit("adult-early", { slot: "08:00", checkedIn: at("07:50") });
 const adultLate = visit("adult-late", { slot: "11:00", checkedIn: at("08:10") });

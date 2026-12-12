@@ -36,6 +36,9 @@ router.patch("/appointments/:id/reschedule", auth, redactIntakeForDoctors, roleC
 router.patch("/appointments/:id/check-in", auth, roleCheck(RESIDENT), appointmentController.checkInAppointment);
 router.patch("/appointments/:id/cancel", auth, redactIntakeForDoctors, roleCheck(RESIDENT_OR_STAFF), appointmentController.cancelAppointment);
 
+// The clinical line that runs the visit moves a waiting patient up or back.
+router.patch("/appointments/:id/priority", auth, redactIntakeForDoctors, roleCheck(CLINICAL_WRITE), appointmentController.setAppointmentPriority);
+
 router.get("/appointments/pending", auth, redactIntakeForDoctors, roleCheck(STAFF_READ), appointmentController.getPendingAppointments);
 router.get("/appointments", auth, redactIntakeForDoctors, roleCheck(STAFF_READ), appointmentController.listAppointments);
 router.get("/appointments/overview", auth, roleCheck(STAFF_READ), appointmentController.getQueueOverview);
