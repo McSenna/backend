@@ -39,6 +39,10 @@ const scheduledBody = async (notification, prefix) => {
 };
 
 const buildPushContent = async (notification) => {
+  // Written by the server alone: a month name and nothing about the resident.
+  if (notification.type === "booking_window_open") {
+    return { title: notification.title, body: notification.body };
+  }
   if (notification.type === "announcement") {
     return { title: "Announcement", body: announcementBody(notification.body) };
   }

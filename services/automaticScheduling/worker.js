@@ -7,10 +7,12 @@ const {withBookingDayLock}=require('../appointment/dayLock');
 const {placeWeekly}=require('./placement');
 const {placeChildVisit}=require('./childPlacement');
 const logger=require('../../utils/logger');
+const {activateBookingPeriod}=require('../bookingWindow/activate');
 // Recovery only. It never invents an encounter or a clinical decision.
 const runAutomaticScheduling=async({now=new Date()}={})=>{
  const counts={evaluated:0,failed:0};
  const attempt=async(work)=>{counts.evaluated++;try{await work();}catch(error){counts.failed++;logger.error('Automatic scheduling retry failed',{errorName:error?.name,errorCode:error?.code});}};
+ await attempt(()=>activateBookingPeriod({now}));
  for await(const row of Episode.find({state:{$in:['monitoring','referred','open']}}).select('_id').lean().cursor()){
   await attempt(()=>reconcileEpisode(row._id,{now}));
  }
