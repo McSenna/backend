@@ -42,7 +42,7 @@ const run = async ({ request }, check) => {
   const bShot=await placedShot(residentB,localAt(w2Key,"09:00"));
   const reschedule=(who,id,body)=>request(`/appointments/${id}/reschedule`,{method:"PATCH",token:who.token,body});
   const options=await request(`/appointments/${bShot._id}/reschedule-options`,{token:residentB.token});
-  check("resident cannot choose a replacement immunization date",options.status===400);
+  check("resident cannot choose a replacement immunization date",options.status===200 && options.body.scheduling==="automatic" && !options.body.day && !options.body.slots);
   const moved=await reschedule(residentB,bShot._id,{appointmentDate:w1Key,slotStart:iso(localAt(w1Key,"09:00"))});
   const stored=await Appointment.findById(bShot._id).lean();
   check("resident changes cannot move the assigned visit or create priority",moved.status===400 && stored.status==="confirmed" && iso(stored.slotStart)===iso(localAt(w2Key,"09:00")) && stored.reschedulePriorityAt===null);
@@ -58,19 +58,19 @@ const run = async ({ request }, check) => {
     statusHistory: [{ status: "confirmed", timestamp: new Date() }],
   });
   const prenatalOptions = (await request(`/appointments/${prenatal._id}/reschedule-options`, { token: residentC.token })).body;
-  check("consultation options are mission times, not first-slot", prenatalOptions.assignsEarliestSlot === false && prenatalOptions.scheduling === "mission");
+  check("consultation replacement has no resident slot choices", prenatalOptions.scheduling === "automatic" && prenatalOptions.schedules.length===0);
   const prenatalMove = await reschedule(residentC, prenatal._id, { missionScheduleId: String(mission._id), slotStart: iso(localAt(w1Key, "14:00")) });
   const prenatalStored = await Appointment.findById(prenatal._id).lean();
   check(
-    "a consultation can move to a chosen afternoon time without priority",
-    prenatalMove.status === 200 && iso(prenatalStored.slotStart) === iso(localAt(w1Key, "14:00")) && prenatalStored.reschedulePriorityAt === null
+    "a consultation refuses chosen times and preserves its current slot",
+    prenatalMove.status === 400 && iso(prenatalStored.slotStart) === iso(localAt(w1Key, "11:00")) && prenatalStored.reschedulePriorityAt === null
   );
 
   console.log("\nA full Thursday and the Complete gate");
   const fullKey = upcomingDateKey(4, 2);
   for (let i = 0; i < 24; i += 1) await placedShot(residentC, new Date(localAt(fullKey, "08:00").getTime() + i * 600000), { childName: `Full Child ${i}` });
   const full = await reschedule(residentB, bShot._id, { appointmentDate: fullKey });
-  check("mother cannot choose even a full Thursday", full.status === 400 && full.body.message.includes("assigned by the system"), full.body.message);
+  check("mother cannot choose even a full Thursday", full.status === 400 && full.body.message.includes("assigned automatically"), full.body.message);
   const early = await request(`/appointments/${bShot._id}/complete`, {
     method: "POST",
     token: midwife.token,

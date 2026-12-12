@@ -37,6 +37,7 @@ exports.cancelAppointment = asyncHandler(async (req, res) => {
 exports.rescheduleAppointment = asyncHandler(async (req, res) => {
   const appointmentId = assertValidObjectId(req.params.id, "appointment");
   // Mission services send the chosen mission and start; BP checking sends the date and start.
+  if (req.user.role === "resident") require("../../services/automaticScheduling/rules").rejectResidentSchedule(req.body, true);
   const { missionScheduleId, slotStart, appointmentDate } = req.body || {};
 
   const result = await rescheduleAppointmentByResident({

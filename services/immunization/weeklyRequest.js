@@ -70,4 +70,4 @@ const parseWeeklyRequest = (categoryKey, payload = {}, now = new Date()) => ({
   dayStart: parseBookableDay(categoryKey, payload.appointmentDate, now),
 });
 
-module.exports = { parseBookableDay, parseWeeklyRequest };
+module.exports = { parseBookableDay, parseChildBirthDate, parseChildName, parseWeeklyRequest };

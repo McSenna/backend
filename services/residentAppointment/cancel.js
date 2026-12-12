@@ -79,8 +79,20 @@ const cancelAppointmentByResident = async ({ req, appointmentId, residentId, rea
     appointment = result.appointment;
     if (result.alreadyCancelled) return {appointment:await loadFullAppointment(appointment._id),alreadyCancelled:true};
   } else {
-    markCancelled(appointment,residentId,trimmedReason);
-    await appointment.save();
+    const Appointment = require('../../models/Appointment');
+    const {identityFor} = require('../automaticScheduling/identity');
+    const {withBookingDayLock} = require('../appointment/dayLock');
+    const identity = await identityFor(appointment);
+    const result = await withBookingDayLock(`care:${identity.subjectKey}`,async(session)=>{
+      const current = await Appointment.findById(appointmentId).session(session);
+      assertOwnership(current,residentId,actorRole,'cancel');
+      if(current.status==='cancelled')return {appointment:current,alreadyCancelled:true};
+      assertStatusAllows(current,CANCELLABLE_STATUSES,'cancelled');
+      markCancelled(current,residentId,trimmedReason);
+      await current.save({session});return {appointment:current,alreadyCancelled:false};
+    });
+    appointment=result.appointment;
+    if(result.alreadyCancelled)return {appointment:await loadFullAppointment(appointment._id),alreadyCancelled:true};
   }
 
   await releaseFreedSlot(freedMissionScheduleId);

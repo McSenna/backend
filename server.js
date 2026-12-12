@@ -18,6 +18,7 @@ const { startRealtime, stopRealtime } = require("./realtime");
 
 const { startImmunizationReminderScheduler } = require("./services/immunization/reminderWorker");
 let stopImmunizationReminders = () => {};
+let recordRequestWorker = null;
 let stopImmunizationInstantSync = () => {};
 let stopPushWorker = () => {};
 let stopSmsWorker = () => {};
@@ -34,6 +35,7 @@ async function bootstrap() {
   await migrateMedicalRecordSources();
   await require("./services/immunization/initialize").initializeImmunization();
   await require("./services/bpFollowUp/initialize").initializeBpFollowUp();
+  await require("./models/CareEpisode").createIndexes();
   await require("./services/residentWebAccess").initializeResidentWebAccess();
   await require("./services/residentWebAccess").reportDesignatedAdmin();
   await Promise.all([require("./models/PushDevice").createIndexes(), require("./models/PushDelivery").createIndexes()]);
@@ -41,6 +43,11 @@ async function bootstrap() {
   await require("./models/SmsMessage").createIndexes();
   // The expiry index is what deletes import previews (personal data) after 30 minutes.
   await require("./models/MasterImportPreview").createIndexes();
+  // One open request per resident, the retry key, and the expiry indexes that
+  // delete prepared PDFs and email codes are what keep records requests safe.
+  await require("./models/RecordRequest").createIndexes();
+  await require("./models/RecordReleaseFile").createIndexes();
+  await require("./models/AccountEmailCode").createIndexes();
   await seedAdmin();
   verifyTransport();
 }
@@ -53,6 +60,7 @@ function attachShutdownHandlers(server) {
     void stopImmunizationInstantSync();
     stopPushWorker();
     stopSmsWorker();
+    if (recordRequestWorker) clearInterval(recordRequestWorker);
     stopDeviceRetention();
     stopNationalHolidaySync();
     void stopBpFollowUp();
@@ -99,10 +107,12 @@ async function startServer() {
   // Texts appointment changes and reminders. Off unless SMS_MODE is set (see config/sms.js).
   stopSmsWorker = require("./services/sms/smsWorker").startSmsWorker();
   stopDeviceRetention = require("./services/device/deviceRetention").startDeviceRetentionScheduler();
+  // Records request upkeep and pick-up of approved requests. Off unless RECORD_DELIVERY_WORKER=on.
+  recordRequestWorker = require("./services/recordRequest/maintenance").startRecordRequestWorker();
   // Philippine national holidays from the public feed; staff add local ones and Eid by hand.
   stopNationalHolidaySync = require("./services/holiday/nationalHolidaySync").startNationalHolidaySync();
   // Weekly BP follow-ups: re-checked on every BP record, settings or account change, and swept on a timer.
-  stopBpFollowUp = require("./services/bpFollowUp/scheduler").startBpFollowUpAutomation();
+  stopBpFollowUp = require("./services/automaticScheduling/worker").startAutomaticScheduling();
   server.listen(PORT, "0.0.0.0", () => {
     logger.info(`Server running on port ${PORT}`);
   });

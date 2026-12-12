@@ -10,7 +10,7 @@ const { isServiceDay } = require("../appointment/serviceDayRules");
 const logger = require("../../utils/logger");
 
 const PENDING_SELECT =
-  "consultationType createdAt ageTier prioritySortKey ageAtSubmission reschedulePriorityAt childDateOfBirth _id";
+  "consultationType createdAt ageTier prioritySortKey ageAtSubmission reschedulePriorityAt childDateOfBirth clinicalDueOn schedulingNotBeforeOn _id";
 
 const buildMissionCategoryMap = (mission) => {
   const map = new Map();
@@ -89,6 +89,8 @@ const planSlotFor = ({ appointment, mission, missionCategoryMap, bookedSim }) =>
   // moves off it, and must never confirm someone into a time that has passed.
   const [slotStartIso] = listOpenStarts(mission, bookedSim, validated.durationMinutes, null);
   if (!slotStartIso) return null;
+  const notBefore = [appointment.clinicalDueOn, appointment.schedulingNotBeforeOn].filter(Boolean).sort().at(-1);
+  if (notBefore && require("../immunization/weeklyCalendar").dayKeyOf(new Date(slotStartIso)) < notBefore) return null;
 
   return { categoryKey, durationMinutes: validated.durationMinutes, slotStartIso };
 };

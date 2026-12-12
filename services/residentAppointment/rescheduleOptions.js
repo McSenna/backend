@@ -22,6 +22,7 @@ const getRescheduleOptionsForAppointment = async ({ appointmentId, residentId, a
   const appointment = await loadAppointmentOrFail(appointmentId);
   assertOwnership(appointment, residentId, actorRole, "view");
   assertStatusAllows(appointment, RESCHEDULABLE_STATUSES, "rescheduled");
+  if (actorRole === "resident") return { appointment: summaryOf(appointment), scheduling: "automatic", assignsEarliestSlot: true, schedules: [], days: [] };
   if (appointment.consultationType === 'immunization') throw badRequest('Immunization dates are assigned by the system. Contact the midwife for follow-up.');
 
   // BP checking offers its own calendar; its current slot counts as free, so

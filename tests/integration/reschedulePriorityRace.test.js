@@ -102,7 +102,7 @@ const run = async ({ request }, check) => {
   check("it leaves the active and pending queues", cancel.status === 200 && !listed.includes(firstMoved));
   check("it stays on record as cancelled", (await Appointment.findById(firstMoved).lean())?.status === "cancelled");
   const options=await request(`/appointments/${lost._id}/reschedule-options`,{token:ownerOf(lost).token});
-  check("cancellation does not reopen a mother date picker",options.status===400);
+  check("cancellation does not reopen a mother date picker",options.status===200 && options.body.scheduling==="automatic" && !options.body.day && !options.body.slots);
   check("cancelled legacy visit releases its slot",(await Appointment.findById(firstMoved).lean()).immunizationSlotKey===null);
 
 };

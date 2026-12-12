@@ -60,7 +60,9 @@ const createEncodedRecord = async (user, body = {}) => {
   if (duplicates.length > 0 && !input.confirmDuplicate) throw possibleDuplicateError(duplicates);
 
   try {
-    const record = await MedicalRecord.create({
+    const identity = await require("../automaticScheduling/identity").identityFor({ masterResidentId: input.masterResidentId }, null);
+    const record = await require("../appointment/dayLock").withBookingDayLock(`care:${identity.subjectKey}`, async (session) => {
+    const [record] = await MedicalRecord.create([{
       ...input.fields,
       masterResidentId: input.masterResidentId,
       serviceType: input.serviceType,
@@ -71,6 +73,9 @@ const createEncodedRecord = async (user, body = {}) => {
       updatedByRole: actor.role,
       duplicateAcknowledged: duplicates.length > 0,
       requestKey: input.requestKey,
+    }], { session });
+    await require("../automaticScheduling/transitions").recordClinicalTransition(record, { session });
+    return record;
     });
     return { recordId: String(record._id), created: true, duplicateConfirmed: duplicates.length > 0 };
   } catch (error) {
@@ -143,13 +148,16 @@ const updateEncodedRecord = async (user, id, body = {}) => {
   // Conditional validators use the document's source; query validators cannot
   // distinguish an encoded record from an appointment when source is unchanged.
   await record.validate();
-  const saved = await MedicalRecord.findOneAndUpdate(
-    { _id: record._id, updatedAt: scoped.updatedAt },
-    { $set: { ...fields, updatedBy: actor.userId, updatedByRole: actor.role },
-      $push: { revisions: revision } },
-    { returnDocument: "after" }
-  );
-  if (!saved) throw conflict("This medical record has changed. Reload before editing it.");
+  const identity = await require("../automaticScheduling/identity").identityFor(record, null);
+  await require("../appointment/dayLock").withBookingDayLock(`care:${identity.subjectKey}`, async (session) => {
+    const saved = await MedicalRecord.findOneAndUpdate(
+      { _id: record._id, updatedAt: scoped.updatedAt },
+      { $set: { ...fields, updatedBy: actor.userId, updatedByRole: actor.role }, $push: { revisions: revision } },
+      { returnDocument: "after", session }
+    );
+    if (!saved) throw conflict("This medical record has changed. Reload before editing it.");
+    await require("../automaticScheduling/transitions").recordClinicalTransition(saved, { session });
+  });
   return { recordId: String(record._id), changedFields: changes.map((change) => change.field) };
 };
 

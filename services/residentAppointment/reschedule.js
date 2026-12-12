@@ -58,11 +58,15 @@ const rescheduleAppointmentByResident = async ({
 }) => {
   const appointment = await loadAppointmentOrFail(appointmentId);
   assertOwnership(appointment, residentId, actorRole, "reschedule");
+  if (actorRole === "resident") {
+    require("../automaticScheduling/rules").rejectResidentSchedule(req?.body ?? { ...(missionScheduleId !== undefined ? { missionScheduleId } : {}), ...(slotStart !== undefined ? { slotStart } : {}), ...(appointmentDate !== undefined ? { appointmentDate } : {}) }, true);
+    return require("../automaticScheduling/reschedule").automaticallyReschedule({ appointment, residentId, actorRole, reason: req?.body?.reason, requestKey: req?.body?.requestKey });
+  }
   assertStatusAllows(appointment, RESCHEDULABLE_STATUSES, "rescheduled");
   if (appointment.consultationType === 'immunization') throw badRequest('Immunization dates are assigned by the system. Ask the midwife to document a follow-up if the date needs review.', ERROR_CODES.VALIDATION_ERROR);
 
   // BP checking moves to the date and start the resident chose on its own schedule.
-  if (residentPicksTime(appointment.consultationType)) {
+  if (["bp_checking","prenatal"].includes(appointment.consultationType) || residentPicksTime(appointment.consultationType)) {
     return rescheduleRegularByResident({ req, appointment, residentId, actorRole, appointmentDate, slotStart });
   }
 

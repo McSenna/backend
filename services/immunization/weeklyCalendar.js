@@ -56,7 +56,7 @@ const positionStarts = (categoryKey, dayStart) => {
   for (const window of windowsFor(categoryKey, dayStart.getDay())) {
     const end = parseHHMM(window.end);
     for (let minute = parseHHMM(window.start); minute + intervalMinutes <= end; minute += intervalMinutes) {
-      starts.push(new Date(dayStart.getTime() + minute * MINUTE_MS));
+      starts.push(new Date(dayStart.getFullYear(), dayStart.getMonth(), dayStart.getDate(), Math.floor(minute / 60), minute % 60));
     }
   }
   return starts;

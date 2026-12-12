@@ -35,13 +35,13 @@ const clock = { now: () => new Date() };
 
 /** `weekdays` defaults to the configured immunization days; the sync passes the days it schedules on. */
 const isVisitCompletionOpen = (now = clock.now(), { weekdays, timeZone = BUSINESS_TIME_ZONE } = {}) => {
-  const { serviceWeekdays, serviceWindows } = getCategory("immunization");
+  const { serviceWeekdays, serviceCompletionWindows, serviceWindows } = getCategory("immunization");
   const { weekday, minutes } = localTime(now, timeZone);
-  return (weekdays ?? serviceWeekdays).includes(weekday) && serviceWindows.some(({ start, end }) => minutes >= minutesOf(start) && minutes < minutesOf(end));
+  return (weekdays ?? serviceWeekdays).includes(weekday) && (serviceCompletionWindows ?? serviceWindows).some(({ start, end }) => minutes >= minutesOf(start) && minutes < minutesOf(end));
 };
 
 const windowText = () =>
-  getCategory("immunization").serviceWindows.map(({ start, end }) => `from ${clockLabel(start)} to ${clockLabel(end)}`).join(" or ");
+  (getCategory("immunization").serviceCompletionWindows ?? getCategory("immunization").serviceWindows).map(({ start, end }) => `from ${clockLabel(start)} to ${clockLabel(end)}`).join(" or ");
 
 /** Refuses outside the session. The server's clock decides, never the device's. */
 const assertVisitCompletionOpen = (now = clock.now(), timeZone = BUSINESS_TIME_ZONE) => {

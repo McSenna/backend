@@ -11,7 +11,7 @@ const visit = (overrides) => ({ consultationType: "immunization", status: "confi
 // Positions count from 8:00 in 10-minute steps.
 assert.equal(queueNumberOf(manila("2026-12-03T08:00")), 1, "first position");
 assert.equal(queueNumberOf(manila("2026-12-03T08:20")), 3, "third position");
-assert.equal(queueNumberOf(manila("2026-12-03T11:50")), 24, "last position before noon");
+assert.equal(queueNumberOf(manila("2026-12-03T10:50")), 18, "last position before 11 AM");
 assert.equal(queueNumberOf(manila("2026-12-03T08:05")), null, "not a position start");
 assert.equal(queueNumberOf(manila("2026-12-03T12:00")), null, "after the session");
 assert.equal(queueNumberOf(null), null, "no time yet");

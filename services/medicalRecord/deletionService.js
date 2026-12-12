@@ -38,6 +38,7 @@ const deleteMedicalRecord = async (user,body = {}) => {
    assertMayDelete(record,user);
    if (record.deletedAt) return;
    if (!record.updatedAt || record.updatedAt.getTime() !== expected.getTime()) throw conflict('This medical record has changed. Reload before deleting it.');
+   await require('../automaticScheduling/identity').lockClinicalSubject(record,session);
    // Serialize removal with dose saves and startup backfills using their Baby fence.
    if (record.immunizationBabyId) await Baby.updateOne({_id:record.immunizationBabyId},{$inc:{revision:1}},{session});
    const now = new Date();
@@ -51,6 +52,7 @@ const deleteMedicalRecord = async (user,body = {}) => {
    }
    const saved = await MedicalRecord.findOneAndUpdate({_id:record._id,updatedAt:expected},update,{session,returnDocument:'after',runValidators:true});
    if (!saved) throw conflict('This medical record has changed. Reload before deleting it.');
+   await require('../automaticScheduling/transitions').pauseDeletedEncounter(record,{session,now,actorId:user.userId});
    deleted = true;
   });
  } finally {await session.endSession();}

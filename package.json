@@ -16,7 +16,8 @@
     "report:prenatal-closed-days": "node scripts/reports/prenatalClosedDays.js",
     "migrate:resident-web-access": "node scripts/migrations/residentWebAccess.js",
     "migrate:inventory-movements": "node scripts/migrations/inventoryMovementLedger.js",
-    "migrate:system-log-devices": "node scripts/migrations/systemLogDevices.js"
+    "migrate:system-log-devices": "node scripts/migrations/systemLogDevices.js",
+    "migrate:automatic-scheduling": "node scripts/migrations/automaticScheduling.js"
   },
   "keywords": [],
   "author": "",

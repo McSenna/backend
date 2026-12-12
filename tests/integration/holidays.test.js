@@ -48,8 +48,14 @@ const run = async ({ request }, check) => {
     slotStart: iso(localAt(appointmentDate, time)),
     requestKey: newKey(),
   });
-  const book = (who, body) => request("/appointments", { method: "POST", token: who.token, body });
-  const options = (who, query) => request(`/appointments/booking-options?consultationType=bp_checking${query}`, { token: who.token });
+  const calendarBook=async(who,body)=>{
+    try{
+      const {appointment}=await require('../../services/regularSchedule/booking').commitRegularBooking({resident:who.user,requestKey:body.requestKey,now:new Date(),request:{categoryKey:body.consultationType,description:body.description,dayStart:require('../../services/immunization/weeklyCalendar').dayStartOf(body.appointmentDate),slotStartDate:new Date(body.slotStart)}});
+      return {status:201,body:{appointment}};
+    }catch(error){return {status:error.statusCode ?? 500,body:{message:error.message,code:error.code}};}
+  };
+  const book=(who,body)=>body.consultationType==='general_checkup'?request('/appointments',{method:'POST',token:who.token,body}):calendarBook(who,body);
+  const options=async(who,query)=>({body:await require('../../services/regularSchedule/availability').listRegularOptions('bp_checking',Object.fromEntries(new URLSearchParams(query.replace(/^&/,''))))});
 
   console.log("\nAn appointment booked before the holiday exists");
   const early = await book(alice, bp(TUE, "09:00"));
@@ -103,7 +109,7 @@ const run = async ({ request }, check) => {
 
   const move = await request(`/appointments/${after.body.appointment._id}/reschedule`, {
     method: "PATCH",
-    token: bea.token,
+    token: admin.token,
     body: { appointmentDate: MON, slotStart: iso(localAt(MON, "10:00")) },
   });
   check("rescheduling onto the holiday is refused", move.status === 409 && move.body.code === "HOLIDAY_CLOSED", `${move.status} ${move.body.message}`);
@@ -126,6 +132,7 @@ const run = async ({ request }, check) => {
   const mission = await request("/mission-schedule", { method: "POST", token: doctor.token, body: { date: SAT, categories: [GENERAL] } });
   check("a mission on an ordinary day is created", mission.status === 201, `${mission.status} ${mission.body.message}`);
   await addHoliday(kape, { name: "Late closure", startDate: SAT });
+  await require("../../models/User").updateOne({_id:cara.user._id},{$set:{preConsultationStatus:"completed"}});
   const queued = await book(cara, { consultationType: "general_checkup", description: "Check-up", requestKey: newKey() });
   const stillWaiting = await Appointment.findById(queued.body.appointment?._id).lean();
   check("the queue does not place a request on a mission that became a holiday", queued.status === 201 && stillWaiting?.status === "pending", `${queued.status} ${stillWaiting?.status}`);

@@ -44,7 +44,13 @@ const run = async ({ request }, check) => {
     slotStart: iso(localAt(appointmentDate, time)),
     requestKey: newKey(),
   });
-  const book = (who, body) => request("/appointments", { method: "POST", token: who.token, body });
+  const calendarBook=async(who,body)=>{
+    try{
+      const {appointment}=await require('../../services/regularSchedule/booking').commitRegularBooking({resident:who.user,requestKey:body.requestKey,now:new Date(),request:{categoryKey:body.consultationType,description:body.description,dayStart:require('../../services/immunization/weeklyCalendar').dayStartOf(body.appointmentDate),slotStartDate:new Date(body.slotStart)}});
+      return {status:201,body:{appointment}};
+    }catch(error){return {status:error.statusCode ?? 500,body:{message:error.message,code:error.code}};}
+  };
+  const book=(who,body)=>body.consultationType==='general_checkup'?request('/appointments',{method:'POST',token:who.token,body}):calendarBook(who,body);
   const list = (who) => request("/holidays", { token: who.token });
 
   console.log("\nThe sync adds the feed's days");
@@ -60,7 +66,7 @@ const run = async ({ request }, check) => {
   console.log("\nNational days block booking like staff holidays");
   const blocked = await book(resident, bp(MON, "09:00"));
   check("booking on a national day is refused with its name", blocked.status === 409 && blocked.body.code === "HOLIDAY_CLOSED" && /Test national day/.test(blocked.body.message), `${blocked.status} ${blocked.body.message}`);
-  const day = (await request(`/appointments/booking-options?consultationType=bp_checking&date=${MON}`, { token: resident.token })).body.day;
+  const day = (await require("../../services/regularSchedule/availability").listRegularOptions("bp_checking",{date:MON})).day;
   check("the calendar shows it as a holiday", day.status === "holiday" && day.holidayName === "Test national day");
   check("the next day is open", (await book(resident, bp(TUE, "09:00"))).status === 201);
 

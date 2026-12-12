@@ -16,6 +16,7 @@ const { presentProtectedNotifications, mapToNotificationItem } = require("../../
   try {
     await mongoose.connect(repl.getUri());
     await Promise.all([User.init(), Baby.init(), Dose.init(), Schedule.init(), Notification.init(), Reminder.init()]);
+    await User.collection.insertOne({_id:new mongoose.Types.ObjectId(),fullname:'Synthetic available midwife',email:'scheduler-midwife@example.test',role:'midwife',status:'active'});
     const bookedAt = new Date("2026-10-23T00:00:00Z");
     const now = new Date("2026-10-28T00:00:00Z");
     const recipient = new mongoose.Types.ObjectId();

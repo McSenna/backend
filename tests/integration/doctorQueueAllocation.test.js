@@ -29,8 +29,10 @@ const overlaps = (rows) =>
 
 const run = async ({ request }, check) => {
   const doctor = await createUser("doctor");
-  const submit = (who, consultationType = "general_checkup") =>
-    request("/appointments", { method: "POST", token: who.token, body: { consultationType, description: "Check-up", requestKey: newKey() } });
+  const submit = async (who, consultationType = "general_checkup") => {
+    await User.updateOne({_id:who.user._id},{$set:{preConsultationStatus:"completed"}});
+    return request("/appointments", { method: "POST", token: who.token, body: { consultationType, description: "Check-up", requestKey: newKey() } });
+  };
   const createMission = (date, categories, startTime, endTime) =>
     request("/mission-schedule", { method: "POST", token: doctor.token, body: { date, categories, startTime, endTime } });
   const load = (id) => Appointment.findById(id).lean();

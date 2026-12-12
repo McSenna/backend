@@ -24,6 +24,11 @@ const accountFields = {
     default: false,
     index: true,
   },
+  // When this account last proved it reads `emailVerifiedAddress` (a sign-up code
+  // or the account email code). The proof only counts while that address is still
+  // the account email, so an email edit drops it without anyone clearing it.
+  emailVerifiedAt: { type: Date, default: null },
+  emailVerifiedAddress: { type: String, default: "", lowercase: true, trim: true },
 
   status: {
     type: String,

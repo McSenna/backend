@@ -127,6 +127,7 @@ const announcementTiming = async (check, baseUrl) => {
 };
 
 const immunizationTiming = async (check, request) => {
+    await User.collection.insertOne({_id:new mongoose.Types.ObjectId(),fullname:'Synthetic available midwife',email:'scheduler-midwife@example.test',role:'midwife',status:'active'});
   const motherId = new mongoose.Types.ObjectId();
   await User.collection.insertOne({
     _id: motherId, email: "timing-mother@example.test", fullname: "Fictional mother", role: "resident",

@@ -27,6 +27,7 @@ const recordCompletedVisit = async ({ appointment, babyId, providerId, now = new
   );
   await Baby.updateOne({ _id: babyId }, { $push: { completedVisits: { appointmentId: appointment._id, recordId: record._id } } }, { session });
   appointment.status = "completed";
+  appointment.automationActiveKey = undefined;
   appointment.completedAt = now;
   appointment.completedBy = providerId;
   appointment.medicalRecord = record._id;

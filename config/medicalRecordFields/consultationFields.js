@@ -3,6 +3,10 @@
 const { doctorVitals } = require("./sharedFields");
 
 const CONSULTATION_FIELDS = Object.freeze([
+  { key: "hypertensionDiagnosis", label: "Hypertension diagnosis confirmed by clinician", type: "select", group: "Management", required: false,
+    options: [{ value: "confirmed", label: "Confirmed hypertension / high blood pressure" }, { value: "not_confirmed", label: "Not confirmed" }],
+    helper: "Confirm only a diagnosis recorded for this encounter. Readings alone do not start monitoring." },
+
   {
     key: "reasonForConsultation",
     label: "Reason for consultation",

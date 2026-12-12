@@ -49,7 +49,7 @@ const AppointmentSchema = new mongoose.Schema(
     childDateOfBirth: { type: Date, default: null },
     // Set on immunization visits the system books from the baby's vaccine schedule.
     // Only these are ever moved, completed or cancelled by that sync.
-    source: { type: String, enum: ["auto_immunization", "auto_bp_follow_up", null], default: null },
+    source: { type: String, enum: ["auto_immunization", "auto_bp_follow_up", "auto_prenatal", "auto_referral", null], default: null },
     // Set on BP checking visits booked by follow-up automation (services/bpFollowUp). `key` is
     // patient:record:week and unique, so a retried or concurrent run never books a week twice.
     // A system cancellation clears it so the week can be booked again; a resident's keeps it.
@@ -74,6 +74,24 @@ const AppointmentSchema = new mongoose.Schema(
     immunizationTargetOn: { type: String, default: null },
     immunizationDoseKeys: { type: [String], default: [] },
     immunizationAccountHistory: {type:[new mongoose.Schema({previous:{type:mongoose.Schema.Types.ObjectId,ref:'User'},current:{type:mongoose.Schema.Types.ObjectId,ref:'User'},actor:{type:mongoose.Schema.Types.ObjectId,ref:'User'},at:Date,reason:String},{_id:false})],default:[]},
+
+    requestedImmunizationBabyId: { type: mongoose.Schema.Types.ObjectId, ref: "Baby", default: null },
+    supersededBy: { type: mongoose.Schema.Types.ObjectId, ref: "Appointment", default: null },
+    careEpisode: { type: mongoose.Schema.Types.ObjectId, ref: "CareEpisode", index: true },
+    sourceEncounter: { type: mongoose.Schema.Types.ObjectId, ref: "MedicalRecord" },
+    clinicalDueOn: String,
+    schedulingNotBeforeOn: String,
+    timeZone: { type: String, default: () => require("../utils/businessCalendar").BUSINESS_TIME_ZONE },
+    schedulingHistory: { type: [new mongoose.Schema({ fromStart: Date, fromEnd: Date, toStart: Date, toEnd: Date, reason: String, actor: {type:mongoose.Schema.Types.ObjectId,ref:"User"}, at: Date },{_id:false})], default: [] },
+    prenatalMilestone: Number,
+    automaticReason: String,
+    // Present only while this purpose has an active next appointment.
+    automationActiveKey: String,
+    automationEventKey: String,
+    schedulingIssue: String,
+    schedulingDelayDays: Number,
+    scheduledProvider: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+    location: String,
 
     declineReason: { type: String, default: "", maxlength: 1000 },
     cancelReason: { type: String, default: "", maxlength: 1000 },
@@ -154,6 +172,11 @@ AppointmentSchema.index(
   { resident: 1, bookingRequestKey: 1 },
   { unique: true, partialFilterExpression: { bookingRequestKey: { $type: "string" } } }
 );
+
+AppointmentSchema.index({ automationActiveKey: 1 }, { unique: true, partialFilterExpression: { automationActiveKey: { $type: "string" } } });
+AppointmentSchema.index({ automationEventKey: 1 }, { unique: true, partialFilterExpression: { automationEventKey: { $type: "string" } } });
+AppointmentSchema.index({ status: 1, automaticReason: 1 });
+AppointmentSchema.index({ scheduledProvider: 1, status: 1, slotStart: 1, slotEnd: 1 });
 
 const Appointment = mongoose.model("Appointment", AppointmentSchema, "appointments");
 

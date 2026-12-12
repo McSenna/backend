@@ -35,6 +35,7 @@ const at = (day, time = "23:28") => new Date(`${day}T${time}:00+08:00`);
     const verify = () => Schedule.updateOne({ _id: schedule._id }, { $set: { activationStatus: "active", verifiedBy: "Test only", verifiedOn: "2026-07-01" } });
     const unverify = () => Schedule.updateOne({ _id: schedule._id }, { $set: { activationStatus: "pending_verification" } });
 
+    await User.collection.insertOne({_id:new mongoose.Types.ObjectId(),fullname:'Synthetic available midwife',email:'scheduler-midwife@example.test',role:'midwife',status:'active'});
     const midwifeId = new mongoose.Types.ObjectId();
     let count = 0;
     const mother = async () => {

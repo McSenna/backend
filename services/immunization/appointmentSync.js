@@ -16,7 +16,7 @@ const { recordCompletedVisit } = require("./visitRecord");
 const { unverifiedOutcome, recordBookingOutcome } = require("./bookingOutcome");
 const { isVisitCompletionOpen } = require("./completionWindow");
 
-const OPEN = ["confirmed", "rescheduled", "processing"];
+const OPEN = ["pending", "confirmed", "rescheduled", "processing"];
 
 const doseOrder = (schedule) => schedule.vaccines.flatMap((vaccine) => vaccine.doses.map((dose) => dose.key));
 const ordered = (schedule, keys) => {
@@ -51,7 +51,7 @@ const settleVisit = async (row, ctx) => {
   // an older given date restored by a correction belongs to an earlier visit.
   const since = todayManila(row.assignedAt ?? row.createdAt);
   const givenHere = keys.filter((key) => given.has(key) && ctx.givenOn.get(key) >= since);
-  const samePlace = plan && (plan.date === dayOf(row) || plan.date === row.immunizationTargetOn);
+  const samePlace = plan && row.slotStart && (plan.date === dayOf(row) || plan.date === row.immunizationTargetOn);
   if (samePlace) {
     const next = ordered(schedule, [...givenHere, ...plan.doses.map((dose) => dose.key)]);
     if (!sameKeys(next, keys)) {
@@ -75,7 +75,7 @@ const settleVisit = async (row, ctx) => {
   }
   const doseKeys = ordered(schedule, plan.doses.map((dose) => dose.key));
   // A visit under way, or one the parent moved, keeps its day; only its doses follow the plan.
-  if (row.status !== "confirmed") {
+  if (row.status !== "confirmed" && row.status !== "pending") {
     if (!sameKeys(doseKeys, keys)) {
       row.immunizationDoseKeys = doseKeys;
       await row.save({ session });
@@ -83,7 +83,10 @@ const settleVisit = async (row, ctx) => {
     return row;
   }
   const place = await findPosition({ day: plan.date, immunizationDays: ctx.immunizationDays, now, excludeId: row._id, session });
-  if (!place) return row;
+  if (!place) {
+    row.schedulingIssue = 'No eligible immunization slot or provider is available. Midwife review required.';
+    await row.save({session});return row;
+  }
   return moveAutoVisit({ row, plan, doseKeys, place, now, actorId, session });
 };
 
@@ -98,6 +101,7 @@ const parentDeclined = async (ctx, doseKeys) => {
 
 // A visit whose doses are all recorded but that waits for the session to close is awaiting completion.
 const summarize = (row, ctx) => {
+  if (!row.slotStart) return {state:'full',date:ctx.plan?.date,doses:[]};
   const remaining = row.immunizationDoseKeys.filter((key) => !ctx.given.has(key));
   const appointment = { _id: String(row._id), date: dayOf(row), slotStart: row.slotStart, doses: remaining.map((key) => doseLabel(ctx.schedule, key)) };
   return { state: remaining.length ? "scheduled" : "awaiting_completion", appointment };
@@ -119,7 +123,7 @@ const bookNextVisit = async (babyId, { session, now, actorId = null, immunizatio
   // Past visits, completed ones and manually booked ones are never touched.
   const rows = await Appointment.find({ immunizationBabyId: baby._id, source: AUTO_SOURCE, status: { $in: OPEN } }).sort({ slotStart: 1 }).session(session);
   let open = null;
-  for (const row of rows.filter((item) => item.slotStart && dayOf(item) >= today)) {
+  for (const row of rows.filter((item) => !item.slotStart || dayOf(item) >= today)) {
     if (!account || String(row.resident) !== String(account._id)) {
       await cancelAutoVisit({ row, reason: "Verified account link unavailable", now, actorId, session });
     } else if (open) {
@@ -147,6 +151,7 @@ const syncImmunizationAppointment = async (babyId, options = {}) => {
   const now = options.now ?? new Date();
   const outcome = await bookNextVisit(babyId, { ...options, now });
   if (outcome.state !== "missing") await recordBookingOutcome(babyId, outcome, now, options.session);
+  if (outcome.appointment?._id) await require('../automaticScheduling/immunizationHandoff').fulfillImmunizationRequests(babyId,outcome.appointment._id,{session:options.session,now});
   return outcome;
 };
 

@@ -53,6 +53,8 @@ const appointmentForResident = (row) => {
   const view = row.medicalRecord && typeof row.medicalRecord === "object"
     ? { ...row, medicalRecord: forResident(row.medicalRecord) }
     : { ...row };
+  for (const key of ["careEpisode", "sourceEncounter", "automationActiveKey", "automationEventKey", "automaticReason", "bpFollowUp", "schedulingHistory", "requestedImmunizationBabyId", "supersededBy", "immunizationAccountHistory"]) delete view[key];
+  if (view.statusHistory) view.statusHistory = view.statusHistory.map(({ status, timestamp }) => ({status, timestamp}));
   view.queueNumber = residentQueueNumber(row);
   return view;
 };

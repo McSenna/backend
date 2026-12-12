@@ -29,8 +29,11 @@ const withSlowInserts = async (work) => {
 const run = async ({ request }, check) => {
   const doctor = await createUser("doctor");
   const midwife = await createUser("midwife");
+  // The dedupe index must exist before the retry checks, or repeated notices slip in while it builds.
+  await Notification.init();
   const [alice, bea, cara, dee] = await Promise.all([1, 2, 3, 4].map(() => createUser("resident")));
 
+  await require("../../models/User").updateMany({role:"resident"},{$set:{preConsultationStatus:"completed"}});
   const options = (who, consultationType) =>
     request(`/appointments/booking-options?consultationType=${consultationType}`, { token: who.token });
   const submit = (who, body) => request("/appointments", { method: "POST", token: who.token, body });
@@ -54,7 +57,9 @@ const run = async ({ request }, check) => {
     resident: String(bea.user._id),
     status: "confirmed",
   };
-  const checkup = await submit(alice, ask("general_checkup", forged));
+  const refusedForgery=await submit(alice,ask("general_checkup",forged));
+  check("resident supplied scheduling and identity fields are rejected",refusedForgery.status===400);
+  const checkup = await submit(alice, ask("general_checkup"));
   const consult = await submit(dee, ask("consultation"));
   const stored = await Appointment.findById(checkup.body.appointment?._id).lean();
   check("a general checkup request is accepted", checkup.status === 201, `${checkup.status} ${checkup.body.message}`);
@@ -63,7 +68,7 @@ const run = async ({ request }, check) => {
     "it is saved pending, with no mission, date or time",
     stored?.status === "pending" && stored.slotStart === null && stored.slotEnd === null && stored.missionSchedule === null
   );
-  check("a client-supplied time, status and resident are ignored", String(stored?.resident) === String(alice.user._id));
+  check("the service request uses the authenticated resident", String(stored?.resident) === String(alice.user._id));
   check("the submission time is recorded", stored?.createdAt instanceof Date);
   check("its priority group is set from the resident's age", stored?.ageTier === 6 && stored.prioritySortKey === 6 && stored.ageAtSubmission >= 18);
   check(
@@ -146,7 +151,7 @@ const run = async ({ request }, check) => {
   const unknown = await submit(bea, ask("surgery"));
   check("an unknown service is refused", unknown.status === 400);
   const shot = await submit(bea, ask("immunization"));
-  check("immunization cannot be requested here", shot.status === 400 && /assigned automatically/.test(shot.body.message));
+  check("a resident cannot request immunization", shot.status === 400 && /not available/i.test(shot.body.message));
   const badKey = await submit(bea, ask("consultation", { requestKey: "x" }));
   check("an unreadable request key is refused", badKey.status === 400);
   const staff = await submit(midwife, ask("general_checkup"));
@@ -178,7 +183,7 @@ const run = async ({ request }, check) => {
     token: alice.token,
     body: { missionScheduleId: forged.missionScheduleId, slotStart: forged.slotStart },
   });
-  check("rescheduling a queued request is refused", move.status === 409 && /still in the queue/.test(move.body.message), `${move.status} ${move.body.message}`);
+  check("rescheduling a queued request is refused", move.status === 400 && /assigned automatically/.test(move.body.message), `${move.status} ${move.body.message}`);
   const cancel = await request(`/appointments/${stored?._id}/cancel`, { method: "PATCH", token: alice.token, body: {} });
   check("a queued request can still be cancelled", cancel.status === 200 && cancel.body.appointment.status === "cancelled");
   const afterCancel = await submit(alice, ask("consultation"));

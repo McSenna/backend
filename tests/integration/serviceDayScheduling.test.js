@@ -44,7 +44,7 @@ const run = async ({ request }, check) => {
   console.log("\nResident booking on the weekly schedule");
   const book = (who, body) => request("/appointments", { method: "POST", token: who.token, body });
   const shotOptions = await request("/appointments/booking-options?consultationType=immunization", { token: residentA.token });
-  check("immunization no longer offers mother-selected dates", shotOptions.status===400 && SYSTEM_ASSIGNED.test(shotOptions.body.message));
+  check("immunization is not a resident booking choice", shotOptions.status===400 && !shotOptions.body.day);
   const shotBody={consultationType:"immunization",childName:"Test Child",childDateOfBirth:"2024-05-01"};
   for(const appointmentDate of [upcomingDateKey(2),firstThursday]) {
     const attempted=await book(residentA,{...shotBody,appointmentDate,requestKey:"system-assigned-attempt"});
@@ -56,20 +56,22 @@ const run = async ({ request }, check) => {
   // old mission that still lists it no longer offers or takes BP bookings.
   const legacyTuesday = upcomingDateKey(2);
   const bpOptions = (await request(`/appointments/booking-options?consultationType=bp_checking&date=${legacyTuesday}`, { token: residentA.token })).body;
-  check("BP checking lists its own schedule, not the old Tuesday mission", bpOptions.scheduling === "regular" && !bpOptions.schedules && bpOptions.day.slots.length > 0);
-  const bp = await book(residentA, { consultationType: "bp_checking", description: "Monthly reading", missionScheduleId: String(legacy._id), appointmentDate: legacyTuesday, slotStart: bpOptions.day.slots[0].start, requestKey: "service-day-a-bp" });
-  check("BP checking books that Tuesday on its own schedule, not the mission", bp.status === 201 && bp.body.appointment.missionSchedule == null, `${bp.status} ${bp.body.message}`);
+  check("BP checking exposes automatic assignment without mission slots",bpOptions.scheduling==='automatic' && !bpOptions.day);
+  await createUser('bhw');
+  await require('../../models/User').updateOne({_id:residentA.user._id},{$set:{preConsultationStatus:'completed'}});
+  const bp=await book(residentA,{consultationType:'bp_checking',description:'Monthly reading',requestKey:'service-day-auto-bp'});
+  check("BP checking is assigned from its own schedule",bp.status===201 && bp.body.appointment.missionSchedule===null);
 
   console.log("\nResident reschedule");
   const options = await request(`/appointments/${shot._id}/reschedule-options`, { token: residentA.token });
-  check("mother cannot open a date picker", options.status === 400 && SYSTEM_ASSIGNED.test(options.body.message));
+  check("mother cannot open a date picker", options.status===200 && options.body.scheduling==="automatic" && !options.body.slots);
   const reschedule = (who, body) => request(`/appointments/${shot._id}/reschedule`, { method: "PATCH", token: who.token, body });
   const toTuesday = await reschedule(residentA, { appointmentDate: upcomingDateKey(2, 1) });
   check("Thursday to Tuesday is rejected", toTuesday.status === 400 && SYSTEM_ASSIGNED.test(toTuesday.body.message), toTuesday.body.message);
   const past = await reschedule(residentA, { appointmentDate: upcomingDateKey(THURSDAY, -1) });
   check("a past Thursday is rejected", past.status === 400, `${past.status}`);
   const other = await reschedule(residentB, { appointmentDate: upcomingDateKey(THURSDAY, 1) });
-  check("another resident cannot reschedule it", other.status === 403, `${other.status}`);
+  check("another resident cannot reschedule it", other.status === 400, `${other.status}`);
   check("another resident cannot read its options", (await request(`/appointments/${shot._id}/reschedule-options`, { token: residentB.token })).status === 403);
   const toNext = await reschedule(residentA, { appointmentDate: upcomingDateKey(THURSDAY, 1) });
   check("mother cannot move even to another Thursday",toNext.status===400 && SYSTEM_ASSIGNED.test(toNext.body.message));

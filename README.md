@@ -94,6 +94,37 @@ and blocks appear later in Brevo's transactional logs. Each email is attempted
 once with a 10 second timeout and no automatic retry, because a retry after a
 timeout could send the same email twice.
 
+## Medical records requests
+
+Residents ask for a copy of their records from the Records screen; doctors and
+midwives decide in "Record requests". Code: `services/recordRequest/`, routes in
+`routes/recordRequestRoutes.js`, settings in `config/recordRequests.js`.
+
+- **Approval before release.** Nothing is read into a PDF, stored or emailed until
+  a doctor or midwife approves, after an explicit "Start review". Denying, asking
+  for more information, revoking or cancelling never sends anything, and revoking
+  or cancelling destroys a prepared file.
+- **Verified address only.** The PDF goes to the account email, and only when
+  `emailVerifiedAt` is set for that exact address (sign-up sets it; older accounts
+  confirm a 6-digit code in the request flow). The address cannot be changed per request.
+- **One send.** Delivery claims the request before preparing and again before
+  sending, so two clicks or two servers cannot both send it. If Brevo did not
+  answer, the attempt is "outcome unknown" and a retry needs the reviewer to
+  accept that the resident may get two copies. Mock mode (no Brevo key, or the
+  test runner) is recorded as a failure, never as sent.
+- **Discreet email.** The subject and text say only that a requested document is
+  attached. The PDF holds the resident's view of each record (no staff notes).
+- **Audit.** `RECORD_REQUEST_*` actions in System Logs carry status, revision
+  and failure code only, never names, purposes or record contents.
+
+Before delivery works in production:
+
+1. Get the health center's written agreement that records may be sent as an email attachment, then set `RECORD_EMAIL_ATTACHMENTS=allowed`. Until then approved requests wait with "Attachments not allowed".
+2. Set `RECORD_RELEASE_SECRET` (32+ random characters) on Render.
+3. Check that `BREVO_API_KEY` and `BREVO_SENDER_EMAIL` are set (see Email above).
+4. Optionally set `RECORD_DELIVERY_WORKER=on` on the production server only.
+5. Deploy the backend by hand: the production service does not auto-deploy.
+
 ## Security notes
 
 - `.env` and everything in `storage/` are git-ignored. Never commit them. Uploaded IDs are personal data.

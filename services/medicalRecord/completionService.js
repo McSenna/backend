@@ -79,6 +79,7 @@ const commitCompletion = async ({
       // Re-read inside the transaction: a reschedule may have moved the slot.
       assertCompletionDayReached(appointment, completedAt);
 
+      await require("../automaticScheduling/identity").lockClinicalSubject(appointment, session);
       const [record] = await MedicalRecord.create(
         [
           buildRecordPayload({
@@ -126,7 +127,9 @@ const commitCompletion = async ({
       appointment.completedBy = providerId;
       appointment.medicalRecord = record._id;
       pushStatusHistory(appointment, "completed", providerId);
+      appointment.automationActiveKey = undefined;
       await appointment.save({ session });
+      await require("../automaticScheduling/transitions").recordClinicalTransition(record, { session, now: completedAt });
 
       await Notification.create([completionNotification(appointment, completedAt)], { session });
     });

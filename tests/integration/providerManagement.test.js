@@ -135,6 +135,7 @@ const missionChecks = async ({ request }, check, admin, anaId, inactiveDoctorId)
   check("the on-duty list sends no email", !JSON.stringify(options.body).includes("@"));
   check("a resident cannot read the on-duty list", (await request("/mission-doctors", { token: resident.token })).status === 403);
 
+  await User.updateOne({_id:resident.user._id},{$set:{preConsultationStatus:"completed"}});
   await request("/appointments", { method: "POST", token: resident.token, body: { consultationType: "general_checkup", description: "Check-up", requestKey: `provider-${Date.now()}` } });
   const mission = (date, body, token = admin.token) =>
     request("/mission-schedule", { method: "POST", token, body: { date, categories: [GENERAL], startTime: "08:00", endTime: "10:00", ...body } });

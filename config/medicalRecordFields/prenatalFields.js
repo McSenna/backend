@@ -9,7 +9,7 @@ const PRENATAL_FIELDS = Object.freeze([
     type: "number",
     group: "Pregnancy",
     unit: "weeks",
-    required: false,
+    required: true,
     min: 1,
     max: 45,
   },

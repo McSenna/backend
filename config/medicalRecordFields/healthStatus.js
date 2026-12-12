@@ -6,7 +6,7 @@
 const HEALTH_STATUS_OPTIONS = Object.freeze([
   Object.freeze({ value: "good", label: "Good" }),
   Object.freeze({ value: "for_monitoring", label: "For monitoring" }),
-  Object.freeze({ value: "needs_follow_up", label: "Needs follow-up" }),
+  Object.freeze({ value: "needs_follow_up", label: "For follow up" }),
 ]);
 
 const HEALTH_STATUSES = Object.freeze(HEALTH_STATUS_OPTIONS.map((option) => option.value));

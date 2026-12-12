@@ -1,8 +1,8 @@
 "use strict";
 
-// The initial pre-consultation, end to end: only a resident who signs up after
-// the feature is asked; saving answers ends the reminder for good; staff and
-// older accounts are never asked and cannot write. Every person is invented.
+// The initial pre-consultation, end to end: new residents and legacy residents
+// without records are asked; saving answers ends the reminder; staff cannot write.
+// Every person is invented.
 
 process.env.EMAIL_PROVIDER = "mock";
 const assert = require("node:assert/strict");
@@ -91,11 +91,11 @@ const run = async () => {
   assert.ok(logs.every((log) => String(log.userId) === String(signup.user._id)));
   assert.ok(!JSON.stringify(logs).match(/Synthetic (condition|allergen)|Nobody/), "logs hold no health details or name");
 
-  // An account from before the feature is never asked, even with no field at all.
+  // An account from before the feature is prompted when it has no persisted medical record.
   const older = await User.create(person("older-resident", "resident", { status: "approved" }));
   await User.collection.updateOne({ _id: older._id }, { $unset: { preConsultationStatus: "" } });
   const olderToken = await login(older.email);
-  assert.deepEqual((await dashboard(olderToken)).body.dashboard.preConsultation, { due: false }, "existing residents are not prompted");
+  assert.deepEqual((await dashboard(olderToken)).body.dashboard.preConsultation, { due: true }, "older residents without records are prompted");
 
   // Staff are never asked and cannot write a resident's form.
   for (const role of ["admin", "doctor", "midwife", "bhw"]) {

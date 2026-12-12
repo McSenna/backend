@@ -4,8 +4,8 @@
 // after they sign up. What brings them to a particular visit (reason, symptoms)
 // stays on each booking and is not asked here.
 
-// Kept on the account. Only sign-up sets "required", so accounts that existed
-// before the form, staff and accounts made by scripts stay "" and are never asked.
+// Kept on the account. Sign-up sets "required". Older or script-created
+// residents may have "" until they complete the form or already have a record.
 const PRE_CONSULTATION_STATUS = Object.freeze({
   NOT_ASKED: "",
   REQUIRED: "required",

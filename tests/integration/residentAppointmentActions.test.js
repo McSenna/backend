@@ -49,21 +49,7 @@ const run = async ({ request }, check) => {
   // Preserve action coverage on a legacy visit; mothers no longer create these.
   await scheduledVisit(residentA,"immunization",new Date(`${shotDay}T09:00:00+08:00`));
   const bpDay = upcomingDateKey(4);
-  const { day: bpOptions } = (
-    await request(`/appointments/booking-options?consultationType=bp_checking&date=${bpDay}`, { token: residentA.token })
-  ).body;
-  const bpStart = bpOptions.slots[0].start;
-  await request("/appointments", {
-    method: "POST",
-    token: residentA.token,
-    body: {
-      consultationType: "bp_checking",
-      description: "Scheduled visit",
-      appointmentDate: bpDay,
-      slotStart: bpStart,
-      requestKey: "actions-test-bp_checking",
-    },
-  });
+  await scheduledVisit(residentA,'bp_checking',new Date(`${bpDay}T08:00:00+08:00`));
   const mine = (await request("/appointments/me", { token: residentA.token })).body.appointments;
   const shot = mine.find((a) => a.consultationType === "immunization");
   const bp = mine.find((a) => a.consultationType === "bp_checking");
@@ -75,7 +61,7 @@ const run = async ({ request }, check) => {
     request(`/appointments/${id}/reschedule`, {
       method: "PATCH",
       token: who.token,
-      body: { appointmentDate: shotDay },
+      body: {},
     });
 
   console.log("\nComplete action for immunization");
