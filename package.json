@@ -17,7 +17,8 @@
     "migrate:resident-web-access": "node scripts/migrations/residentWebAccess.js",
     "migrate:inventory-movements": "node scripts/migrations/inventoryMovementLedger.js",
     "migrate:system-log-devices": "node scripts/migrations/systemLogDevices.js",
-    "migrate:automatic-scheduling": "node scripts/migrations/automaticScheduling.js"
+    "migrate:automatic-scheduling": "node scripts/migrations/automaticScheduling.js",
+    "migrate:doctor-follow-ups": "node scripts/migrations/doctorFollowUps.js"
   },
   "keywords": [],
   "author": "",
