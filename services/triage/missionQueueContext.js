@@ -5,7 +5,7 @@ const MissionSchedule = require("../../models/MissionSchedule");
 const { isWeeklyService, validateDurationForCategory } = require("../../config/consultationCategories");
 const { listOpenStarts } = require("../../utils/slotAvailability");
 const { tagPendingAppointments, byPriorityThenCreated } = require("./triagePriority");
-const { SLOT_OCCUPYING_STATUSES } = require("../queueScope");
+const { loadBookedForMission } = require("../appointment/slotService");
 const { isServiceDay } = require("../appointment/serviceDayRules");
 const logger = require("../../utils/logger");
 
@@ -18,21 +18,6 @@ const buildMissionCategoryMap = (mission) => {
     if (category?.categoryKey) map.set(category.categoryKey, category.durationMinutes);
   }
   return map;
-};
-
-const loadBookedSimulation = async (missionId) => {
-  const booked = await Appointment.find({
-    missionSchedule: missionId,
-    status: { $in: SLOT_OCCUPYING_STATUSES },
-  })
-    .select("slotStart slotEnd _id")
-    .lean();
-
-  return booked.map((entry) => ({
-    _id: entry._id,
-    slotStart: entry.slotStart,
-    slotEnd: entry.slotEnd,
-  }));
 };
 
 const loadRankedPending = async (residentFields) => {
@@ -69,7 +54,7 @@ const loadMissionQueue = async (missionScheduleId, residentFields) => {
   return {
     mission,
     missionCategoryMap: buildMissionCategoryMap(mission),
-    bookedSim: await loadBookedSimulation(mission._id),
+    bookedSim: await loadBookedForMission(mission._id),
     pending: await loadRankedPending(residentFields),
   };
 };

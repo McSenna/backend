@@ -38,7 +38,7 @@ const settle = (mission, id, { mayMove, now }) =>
     const minutes = offered
       ? resolveDurationMinutes(row.consultationType, offered.durationMinutes)
       : row.assignedDurationMinutes;
-    const booked = await loadBookedForMission(mission._id, session);
+    const booked = await loadBookedForMission(mission._id, session, { attachedOnly: true });
     const keeps = fits({ mission, booked, start: row.slotStart, minutes, id: String(row._id) });
 
     if (keeps) {

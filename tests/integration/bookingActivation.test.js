@@ -31,6 +31,9 @@ const run = async (_harness, check) => {
   const notice = await Notification.findOne({ recipient: first.user._id, type: "booking_window_open" }).lean();
   check("the notice names the month", notice?.title === "Next month is open" && notice.body === "January visits are now open.", JSON.stringify(notice));
 
+  const queued = await Notification.findOne({ type: "booking_window_open" }).select("+pushQueued").lean();
+  check("and it is waiting for push delivery", queued.pushQueued === false, JSON.stringify(queued));
+
   const period = await BookingPeriod.findOne({ monthKey: "2027-01" }).lean();
   check("the period keeps its opening day", period.opensOn === "2026-12-13" && !period.silent && Boolean(period.notifiedAt), JSON.stringify(period));
 

@@ -1,6 +1,6 @@
 "use strict";
 
-const STATUSES = Object.freeze({
+  const STATUSES = Object.freeze({
   SUBMITTED: "submitted",
   UNDER_REVIEW: "under_review",
   MORE_INFO_NEEDED: "more_info_needed",

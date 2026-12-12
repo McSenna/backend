@@ -1,6 +1,8 @@
 "use strict";
 
 const Appointment = require("../../models/Appointment");
+const MissionSchedule = require("../../models/MissionSchedule");
+const { addDays, startOfDay } = require("../immunization/weeklyCalendar");
 const { pushStatusHistory } = require("../../models/Appointment");
 const { validateDurationForCategory } = require("../../config/consultationCategories");
 const {
@@ -18,14 +20,24 @@ const { assertNotHoliday } = require("../holiday/holidayStore");
 
 const STALE_MESSAGE = "This appointment has already been updated. Please refresh and try again.";
 
-const loadBookedForMission = (missionId, session = null) =>
-  Appointment.find({
-    missionSchedule: missionId,
-    status: { $in: SLOT_OCCUPYING_STATUSES },
-  })
+/**
+ * Everything holding time on a mission: its own visits, and the follow-ups of its
+ * day that have not joined it yet (a mission being created or edited, or one with
+ * no room for them). Without those, placement could take a doctor's follow-up
+ * time. `attachedOnly` is for the code that joins them.
+ */
+const loadBookedForMission = async (missionId, session = null, { attachedOnly = false } = {}) => {
+  const holding = [{ missionSchedule: missionId }];
+  const mission = attachedOnly ? null : await MissionSchedule.findById(missionId).select("date").session(session).lean();
+  if (mission) {
+    const day = startOfDay(new Date(mission.date));
+    holding.push({ source: "doctor_follow_up", missionSchedule: null, slotStart: { $gte: day, $lt: addDays(day, 1) } });
+  }
+  return Appointment.find({ status: { $in: SLOT_OCCUPYING_STATUSES }, $or: holding })
     .select("slotStart slotEnd _id")
     .session(session)
     .lean();
+};
 
 const resolveDuration = (categoryKey, durationMinutes) => {
   const result = validateDurationForCategory(categoryKey, durationMinutes);

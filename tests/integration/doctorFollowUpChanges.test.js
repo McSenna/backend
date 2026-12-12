@@ -15,12 +15,13 @@ const User = require("../../models/User");
 const { clock } = require("../../services/bookingWindow/window");
 const { planReminders } = require("../../services/sms/smsReminders");
 const { deleteMedicalRecord } = require("../../services/medicalRecord/deletionService");
+const { processMissionSchedulePriorityQueue } = require("../../services/triageQueue");
 
 const run = async ({ request }, check) => {
   await Promise.all([Appointment.init(), MedicalRecord.init()]);
   const doctor = await createUser("doctor");
   const midwife = await createUser("midwife");
-  const [d1, d2, d3, d4, d5, d6, d7] = h.workdays();
+  const [d1, d2, d3, d4, d5, d6, d7, d8] = h.workdays();
 
   const newResident = async () => {
     const resident = await createUser("resident");
@@ -94,6 +95,17 @@ const run = async ({ request }, check) => {
   await mission(d6, "general_checkup", "08:00", "12:00");
   const request2 = await Appointment.findById(sameId).lean();
   check("a queued request is not placed on the follow-up's day", !request2.slotStart || h.keyOf(request2.slotStart) !== d6, JSON.stringify([request2.status, request2.slotStart]));
+
+  console.log("\nBefore a follow-up has joined its mission");
+  clock.now = () => new Date(today.getFullYear(), today.getMonth(), 13, 9);
+  const held = await followUpOn(d8);
+  // The moment between a mission being saved and its follow-ups being brought onto it.
+  const fresh = await h.missionOn(doctor, d8, { start: "08:00", end: "09:00" });
+  const next = await newResident();
+  await Appointment.create({ resident: next.user._id, consultationType: "general_checkup", status: "pending", ageTier: 6, prioritySortKey: 6 });
+  await processMissionSchedulePriorityQueue(fresh._id, {});
+  const placed = await Appointment.find({ missionSchedule: fresh._id, _id: { $ne: held.row._id } }).lean();
+  check("placement leaves its time alone", placed.length > 0 && placed.every((item) => item.slotStart >= held.row.slotEnd || item.slotEnd <= held.row.slotStart), JSON.stringify(placed.map((item) => item.slotStart)));
 
   console.log("\nTexts and removal");
   const g = await followUpOn(d7);
