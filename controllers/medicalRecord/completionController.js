@@ -66,9 +66,10 @@ exports.completeAppointment = asyncHandler(async (req, res) => {
   let recordId = null;
   let dispensed = [];
   let savedOrders = { prescriptions: [], labRequests: [] };
+  let followUp = null;
 
   try {
-    ({ recordId, dispensed, orders: savedOrders } = await commitCompletion({
+    ({ recordId, dispensed, orders: savedOrders, followUp } = await commitCompletion({
       appointmentId: id,
       existing,
       validation,
@@ -116,6 +117,19 @@ exports.completeAppointment = asyncHandler(async (req, res) => {
       itemsDispensed: dispensedSummary,
     },
   });
+
+  if (followUp) {
+    void createSystemLog({
+      req,
+      action: "APPOINTMENT_FOLLOW_UP_CREATED",
+      user: { _id: providerId, role: providerRole },
+      role: providerRole,
+      description: "Doctor set a follow-up visit",
+      resource: "Appointment",
+      resourceId: String(followUp._id),
+      metadata: { medicalRecordId: String(recordId), slotStart: followUp.slotStart.toISOString() },
+    });
+  }
 
   return res.status(HTTP_STATUS.CREATED).json({
     success: true,

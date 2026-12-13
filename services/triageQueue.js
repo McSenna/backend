@@ -11,6 +11,7 @@ const { todayBounds } = require("../utils/dateWindow");
 const { dayKeyOfDate } = require("./holiday/holidayRules");
 const { findHolidayOn } = require("./holiday/holidayStore");
 const { doctorOnDutyLabel } = require("./provider/doctorOnDuty");
+const { bookingWindowOf, isWindowExempt } = require("./bookingWindow/window");
 
 const normalizeDayStart = (value) => {
   const date = new Date(value);
@@ -38,6 +39,10 @@ const claimPendingAppointment = ({ appointment, mission, missionCategoryMap, sta
     // ranked from: a reschedule or staff booking may have taken a slot since.
     // Re-read under the lock: a holiday added since the queue was ranked stops the placement.
     if (await findHolidayOn(dayKeyOfDate(mission.date), session)) return null;
+    if (mission.providers?.length) {
+      const providers = await require("./automaticScheduling/providers").availableProviders(appointment.consultationType, dayKeyOfDate(mission.date), session, mission.providers);
+      if (!providers.length) return null;
+    }
     const booked = await loadBookedForMission(mission._id, session);
     const plan = planSlotFor({ appointment, mission, missionCategoryMap, bookedSim: booked });
     if (!plan) return null;
@@ -54,6 +59,7 @@ const claimPendingAppointment = ({ appointment, mission, missionCategoryMap, sta
         $push: {
           statusHistory: {
             status: "confirmed",
+          schedulingIssue: null,
             timestamp: now,
             changedBy: staffId ?? null,
             note: "Scheduled automatically from the queue",
@@ -73,13 +79,15 @@ const claimPendingAppointment = ({ appointment, mission, missionCategoryMap, sta
           assignedAt: now,
           approvedAt: now,
           status: "confirmed",
+          schedulingIssue: null,
         },
       },
       { returnDocument: "after", session }
     );
   });
 
-const processMissionSchedulePriorityQueue = async (missionScheduleId, { staffId } = {}) => {
+// `quietId` is a visit being replaced: its reschedule notice already tells the resident.
+const processMissionSchedulePriorityQueue = async (missionScheduleId, { staffId, quietId = null } = {}) => {
   const queue = await loadMissionQueue(missionScheduleId, "dateOfBirth fullname email");
   if (!queue) {
     return { assigned: 0, missionScheduleId, reason: "Mission schedule not found" };
@@ -93,16 +101,19 @@ const processMissionSchedulePriorityQueue = async (missionScheduleId, { staffId 
   // The doctor on duty, never whoever happened to trigger this run (often an admin).
   const doctorLabel = await doctorOnDutyLabel(mission);
   const now = new Date();
+  // Resident requests wait until their month opens. Staff assignment is not held by this.
+  const pastWindow = dayKeyOfDate(mission.date) > bookingWindowOf().openThrough;
   let assigned = 0;
 
   for (const appointment of pending) {
+    if (pastWindow && !isWindowExempt(appointment)) continue;
     // Cheap pre-check on the snapshot; the claim re-plans under the lock.
     if (!planSlotFor({ appointment, mission, missionCategoryMap, bookedSim })) continue;
 
     const updated = await claimPendingAppointment({ appointment, mission, missionCategoryMap, staffId, now });
     if (!updated) continue;
 
-    announceAutoConfirm({ appointment, updated, staffId, doctorLabel });
+    if (String(appointment._id) !== String(quietId)) announceAutoConfirm({ appointment, updated, staffId, doctorLabel });
 
     bookedSim.push({
       _id: updated._id,
@@ -139,7 +150,7 @@ const getFirstAssignablePendingAppointmentForMission = async (missionScheduleId)
   return null;
 };
 
-const processUpcomingMissionSchedulesPriorityQueue = async ({ staffId } = {}) => {
+const processUpcomingMissionSchedulesPriorityQueue = async ({ staffId, quietId = null } = {}) => {
   const today = normalizeDayStart(new Date());
 
   const missions = await MissionSchedule.find({ date: { $gte: today } })
@@ -149,7 +160,7 @@ const processUpcomingMissionSchedulesPriorityQueue = async ({ staffId } = {}) =>
 
   let totalAssigned = 0;
   for (const mission of missions) {
-    const result = await processMissionSchedulePriorityQueue(mission._id, { staffId });
+    const result = await processMissionSchedulePriorityQueue(mission._id, { staffId, quietId });
     totalAssigned += result.assigned || 0;
     if ((await Appointment.countDocuments({ status: "pending" })) === 0) break;
   }

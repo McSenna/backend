@@ -2,6 +2,10 @@
 
 const mongoose = require("mongoose");
 
+// Loaded with the model, not on first use: registering QueueCounter in the middle
+// of a transaction starts its index build against that transaction.
+const { syncQueueNumber } = require("../services/queueNumber/assign");
+
 const AppointmentSchema = new mongoose.Schema(
   {
     resident: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true, index: true },
@@ -40,6 +44,12 @@ const AppointmentSchema = new mongoose.Schema(
     // the earliest timestamp goes first. Staff moves never set it.
     reschedulePriorityAt: { type: Date, default: null },
 
+    // The visit's ticket for its day and service line ("2027-01-08:doctor"), given
+    // and taken away by the hooks below (services/queueNumber/assign.js). It is not
+    // the call order: that is priority, age group, then time (services/queueCall).
+    queueKey: { type: String },
+    queueNumber: { type: Number },
+
     // Random key the app sends with each booking attempt, so a retried or
     // double-tapped request returns the first booking instead of making another.
     bookingRequestKey: { type: String, default: null, maxlength: 64 },
@@ -49,7 +59,7 @@ const AppointmentSchema = new mongoose.Schema(
     childDateOfBirth: { type: Date, default: null },
     // Set on immunization visits the system books from the baby's vaccine schedule.
     // Only these are ever moved, completed or cancelled by that sync.
-    source: { type: String, enum: ["auto_immunization", "auto_bp_follow_up", null], default: null },
+    source: { type: String, enum: ["auto_immunization", "auto_bp_follow_up", "auto_prenatal", "auto_referral", "doctor_follow_up", "walk_in", null], default: null },
     // Set on BP checking visits booked by follow-up automation (services/bpFollowUp). `key` is
     // patient:record:week and unique, so a retried or concurrent run never books a week twice.
     // A system cancellation clears it so the week can be booked again; a resident's keeps it.
@@ -75,6 +85,24 @@ const AppointmentSchema = new mongoose.Schema(
     immunizationDoseKeys: { type: [String], default: [] },
     immunizationAccountHistory: {type:[new mongoose.Schema({previous:{type:mongoose.Schema.Types.ObjectId,ref:'User'},current:{type:mongoose.Schema.Types.ObjectId,ref:'User'},actor:{type:mongoose.Schema.Types.ObjectId,ref:'User'},at:Date,reason:String},{_id:false})],default:[]},
 
+    requestedImmunizationBabyId: { type: mongoose.Schema.Types.ObjectId, ref: "Baby", default: null },
+    supersededBy: { type: mongoose.Schema.Types.ObjectId, ref: "Appointment", default: null },
+    careEpisode: { type: mongoose.Schema.Types.ObjectId, ref: "CareEpisode", index: true },
+    sourceEncounter: { type: mongoose.Schema.Types.ObjectId, ref: "MedicalRecord" },
+    clinicalDueOn: String,
+    schedulingNotBeforeOn: String,
+    timeZone: { type: String, default: () => require("../utils/businessCalendar").BUSINESS_TIME_ZONE },
+    schedulingHistory: { type: [new mongoose.Schema({ fromStart: Date, fromEnd: Date, toStart: Date, toEnd: Date, reason: String, actor: {type:mongoose.Schema.Types.ObjectId,ref:"User"}, at: Date },{_id:false})], default: [] },
+    prenatalMilestone: Number,
+    automaticReason: String,
+    // Present only while this purpose has an active next appointment.
+    automationActiveKey: String,
+    automationEventKey: String,
+    schedulingIssue: String,
+    schedulingDelayDays: Number,
+    scheduledProvider: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+    location: String,
+
     declineReason: { type: String, default: "", maxlength: 1000 },
     cancelReason: { type: String, default: "", maxlength: 1000 },
 
@@ -84,6 +112,11 @@ const AppointmentSchema = new mongoose.Schema(
     // check-in made on the day the slot falls on counts, so a visit moved to another
     // day after checking in has to be checked in again.
     checkedInAt: { type: Date, default: null },
+
+    // Staff put this patient ahead of the usual call order (services/queueCall/priority.js).
+    // It counts only while the visit is still on `callPriorityDay`.
+    callPriority: { type: String, enum: ["priority", "emergency", null], default: null },
+    callPriorityDay: { type: String, default: null },
 
     processingAt: { type: Date, default: null },
 
@@ -158,6 +191,42 @@ AppointmentSchema.index(
   { resident: 1, bookingRequestKey: 1 },
   { unique: true, partialFilterExpression: { bookingRequestKey: { $type: "string" } } }
 );
+
+AppointmentSchema.index({ automationActiveKey: 1 }, { unique: true, partialFilterExpression: { automationActiveKey: { $type: "string" } } });
+AppointmentSchema.index({ automationEventKey: 1 }, { unique: true, partialFilterExpression: { automationEventKey: { $type: "string" } } });
+AppointmentSchema.index({ status: 1, automaticReason: 1 });
+AppointmentSchema.index({ scheduledProvider: 1, status: 1, slotStart: 1, slotEnd: 1 });
+
+AppointmentSchema.index({ queueKey: 1, queueNumber: 1 }, { unique: true, partialFilterExpression: { queueKey: { $type: "string" } } });
+
+// Queue numbers follow every write of a visit's status or time from here, so no
+// booking path has to remember them. bulkWrite skips hooks and sets them itself.
+const NUMBERED_BY = ["status", "slotStart", "consultationType"];
+
+AppointmentSchema.pre("save", async function numberOnSave() {
+  if (!this.isNew && !NUMBERED_BY.every((path) => this.isSelected(path))) return;
+  await syncQueueNumber(this, this.$session());
+});
+
+// The result may be the row as it was before the update, so it is read again.
+AppointmentSchema.post("findOneAndUpdate", async function numberOnUpdate(result) {
+  if (!result?._id) return;
+  const { session } = this.getOptions();
+  const row = await this.model
+    .findById(result._id)
+    .select("status slotStart consultationType queueKey queueNumber")
+    .session(session ?? null);
+  if (!row) return;
+  const before = `${row.queueKey}#${row.queueNumber}`;
+  await syncQueueNumber(row, session);
+  if (`${row.queueKey}#${row.queueNumber}` !== before) {
+    const update = row.queueKey
+      ? { $set: { queueKey: row.queueKey, queueNumber: row.queueNumber } }
+      : { $unset: { queueKey: 1, queueNumber: 1 } };
+    await this.model.updateOne({ _id: row._id }, update, { session });
+  }
+  result.queueNumber = row.queueNumber;
+});
 
 const Appointment = mongoose.model("Appointment", AppointmentSchema, "appointments");
 

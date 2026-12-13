@@ -37,7 +37,7 @@ const positionsOn = (day) => {
   return category.serviceWindows.flatMap((window) => {
     const starts = [];
     for (let minute = parseHHMM(window.start); minute + category.durationMinutes <= parseHHMM(window.end); minute += category.durationMinutes)
-      starts.push(new Date(new Date(`${day}T00:00:00+08:00`).getTime() + minute * 60000));
+      starts.push(new Date(require("./weeklyCalendar").dayStartOf(day).getTime() + minute * 60000));
     return starts;
   });
 };

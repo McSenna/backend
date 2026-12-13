@@ -63,6 +63,7 @@ const commitCompletion = async ({
   let recordId = null;
   let dispensed = [];
   let savedOrders = { prescriptions: [], labRequests: [] };
+  let followUp = null;
 
   try {
     await session.withTransaction(async () => {
@@ -79,6 +80,7 @@ const commitCompletion = async ({
       // Re-read inside the transaction: a reschedule may have moved the slot.
       assertCompletionDayReached(appointment, completedAt);
 
+      await require("../automaticScheduling/identity").lockClinicalSubject(appointment, session);
       const [record] = await MedicalRecord.create(
         [
           buildRecordPayload({
@@ -126,7 +128,10 @@ const commitCompletion = async ({
       appointment.completedBy = providerId;
       appointment.medicalRecord = record._id;
       pushStatusHistory(appointment, "completed", providerId);
+      appointment.automationActiveKey = undefined;
       await appointment.save({ session });
+      await require("../automaticScheduling/transitions").recordClinicalTransition(record, { session, now: completedAt });
+      followUp = await require("../followUp/book").bookDoctorFollowUp({ record, visit: appointment, providerId, session, now: completedAt });
 
       await Notification.create([completionNotification(appointment, completedAt)], { session });
     });
@@ -134,7 +139,7 @@ const commitCompletion = async ({
     await session.endSession();
   }
 
-  return { recordId, dispensed, orders: savedOrders };
+  return { recordId, dispensed, orders: savedOrders, followUp };
 };
 
 module.exports = { commitCompletion };

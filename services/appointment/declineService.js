@@ -9,7 +9,10 @@ const { assertRunsService } = require("./serviceOwnership");
 const DECLINABLE_STATUSES = ["pending", "confirmed", "rescheduled"];
 
 const declineAppointment = async ({ appointmentId, reason, actorId, actor }) => {
-  const appointment = await loadAppointmentOrFail(appointmentId);
+  const snapshot = await loadAppointmentOrFail(appointmentId);
+  const identity=await require('../automaticScheduling/identity').identityFor(snapshot);
+  return require('./dayLock').withBookingDayLock(`care:${identity.subjectKey}`,async(session)=>{
+  const appointment=await require('../../models/Appointment').findById(appointmentId).session(session);
   assertRunsService(actor, appointment.consultationType);
 
   if (appointment.status === "declined") {
@@ -27,6 +30,7 @@ const declineAppointment = async ({ appointmentId, reason, actorId, actor }) => 
   const assignedBy = appointment.assignedBy;
 
   appointment.status = "declined";
+  appointment.automationActiveKey = undefined;
   pushStatusHistory(appointment, "declined", actorId);
   appointment.declineReason = typeof reason === "string" ? reason.slice(0, 1000) : "";
   appointment.missionSchedule = null;
@@ -35,7 +39,9 @@ const declineAppointment = async ({ appointmentId, reason, actorId, actor }) => 
   appointment.assignedCategoryKey = null;
   appointment.assignedDurationMinutes = null;
   appointment.immunizationSlotKey = null;
-  await appointment.save();
+  appointment.schedulingHistory.push({fromStart:previousSlotStart,reason:appointment.declineReason || 'Declined by staff',actor:actorId,at:new Date()});
+  if(appointment.immunizationBabyId)await require('../../models/Baby').updateOne({_id:appointment.immunizationBabyId},{$inc:{revision:1}},{session});
+  await appointment.save({session});
 
   return {
     appointment,
@@ -44,6 +50,7 @@ const declineAppointment = async ({ appointmentId, reason, actorId, actor }) => 
     freedMissionScheduleId,
     assignedBy,
   };
+  });
 };
 
 module.exports = { declineAppointment };

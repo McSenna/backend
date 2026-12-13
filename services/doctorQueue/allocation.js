@@ -10,9 +10,9 @@ const { announceReturnedToQueue } = require("./notifications");
  * requests pending, where the next run (another request, a mission edit, a
  * freed slot) picks them up, so it is logged instead of failing the caller.
  */
-const allocateQueuedRequests = async ({ staffId = null, route }) => {
+const allocateQueuedRequests = async ({ staffId = null, route, quietId = null }) => {
   try {
-    return await processUpcomingMissionSchedulesPriorityQueue({ staffId });
+    return await processUpcomingMissionSchedulesPriorityQueue({ staffId, quietId });
   } catch (error) {
     logger.warn("Queue allocation failed; requests stay queued", {
       route,

@@ -23,6 +23,7 @@ const {
   sendPasswordResetEmail,
   sendPasswordResetCodeEmail,
   sendPasswordChangedEmail,
+  sendRecordsCopyEmail,
   maskEmailAddress,
 } = {
   ...require("./senders/otp"),
@@ -30,6 +31,7 @@ const {
   ...require("./senders/welcome"),
   ...require("./senders/appointment"),
   ...require("./senders/passwordReset"),
+  ...require("./senders/recordRequest"),
 };
 
 module.exports = {
@@ -56,4 +58,5 @@ module.exports = {
   sendPasswordResetEmail,
   sendPasswordResetCodeEmail,
   sendPasswordChangedEmail,
+  sendRecordsCopyEmail,
 };

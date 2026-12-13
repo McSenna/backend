@@ -9,7 +9,7 @@ const Prescription = require("../../models/Prescription");
 const LabRequest = require("../../models/LabRequest");
 const SystemLog = require("../../models/SystemLog");
 
-const RECORD = { assessment: "Test assessment", healthStatus: "good", serviceDetails: { chiefComplaint: "Test complaint" } };
+const RECORD = { assessment: "Test assessment", healthStatus: "good", serviceDetails: { gestationalAgeWeeks: 12, chiefComplaint: "Test complaint" } };
 const LINE = { genericName: "Paracetamol", strength: "500 mg", dose: "1 tablet", route: "oral", frequency: "Every 6 hours", duration: "3 days" };
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 150));
@@ -76,7 +76,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 150));
 
     console.log("\nCompletion without orders is unchanged");
     const plain = await visitToday("consultation");
-    const plainDone = await request(`/appointments/${plain._id}/complete`, { method: "POST", token: doctor, body: { medicalRecord: { ...RECORD, serviceDetails: { reasonForConsultation: "Test reason" } } } });
+    const plainDone = await request(`/appointments/${plain._id}/complete`, { method: "POST", token: doctor, body: { medicalRecord: { ...RECORD, serviceDetails: { gestationalAgeWeeks: 12, reasonForConsultation: "Test reason" } } } });
     check("the visit completes (201)", plainDone.status === 201, JSON.stringify(plainDone.body).slice(0, 300));
     check("no orders were made", (await Prescription.countDocuments({ appointment: plain._id })) === 0);
   } catch (error) {

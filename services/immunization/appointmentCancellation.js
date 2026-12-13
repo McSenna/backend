@@ -13,7 +13,9 @@ const {
 } = require("../residentAppointment/shared");
 
 const markCancelled = (appointment, residentId, reason) => {
+  appointment.schedulingHistory.push({fromStart:appointment.slotStart,fromEnd:appointment.slotEnd,reason:reason || "Cancelled by resident",actor:residentId,at:new Date()});
   appointment.status = "cancelled";
+  appointment.automationActiveKey = undefined;
   appointment.cancelReason = reason;
   if (appointment.immunizationBabyId)
     appointment.immunizationCancellationOrigin = "resident";

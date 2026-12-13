@@ -53,10 +53,10 @@ for (const [name, key] of WEEK) {
 }
 
 console.log("\nOther services keep every day");
-for (const key of ["bp_checking", "prenatal", "general_checkup", "consultation"]) {
+for (const key of ["bp_checking", "general_checkup", "consultation"]) {
   check(`${key} is allowed on a Tuesday`, isServiceDay(key, at("2026-10-06")));
 }
-check("prenatal is not allowed on a Thursday (the midwife's immunization day)", !isServiceDay("prenatal", at("2026-10-08")));
+check("prenatal is allowed on Thursday afternoons", isServiceDay("prenatal", at("2026-10-08")));
 check("BP checking is still allowed on a Thursday", isServiceDay("bp_checking", at("2026-10-08")));
 
 console.log("\nDay boundaries do not drift through UTC");
@@ -77,7 +77,7 @@ check(
 check("a Thursday immunization passes", thrown(() => assertServiceDay("immunization", at("2026-10-08"))) === null);
 
 const missionError = thrown(() =>
-  assertCategoriesFitDay([{ categoryKey: "prenatal" }, { categoryKey: "immunization" }], at("2026-10-06", "00:00"))
+  assertCategoriesFitDay([{ categoryKey: "consultation" }, { categoryKey: "immunization" }], at("2026-10-06", "00:00"))
 );
 check(
   "a Tuesday mission offering immunization is rejected with a staff-facing fix",
@@ -86,7 +86,7 @@ check(
 );
 check(
   "a Tuesday mission without immunization passes",
-  thrown(() => assertCategoriesFitDay([{ categoryKey: "prenatal" }, { categoryKey: "bp_checking" }], at("2026-10-06", "00:00"))) === null
+  thrown(() => assertCategoriesFitDay([{ categoryKey: "consultation" }, { categoryKey: "bp_checking" }], at("2026-10-06", "00:00"))) === null
 );
 
 console.log("\nComplete opens on the scheduled calendar day");

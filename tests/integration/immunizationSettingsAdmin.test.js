@@ -91,8 +91,8 @@ const run = async () => {
   assert.equal(moved.body.settings.weekday, 3);
   assert.equal(moved.body.settings.revision, 1);
   assert.deepEqual(getCategory("immunization").serviceWeekdays, [3]);
-  assert.deepEqual(getCategory("prenatal").serviceWeekdays, [1, 2, 4, 5, 6], "prenatal reopens Thursday and closes Wednesday");
-  assert.match(getCategory("prenatal").closedWeekdayReasons[3], /unavailable on Wednesdays/);
+  assert.deepEqual(getCategory("prenatal").serviceWeekdays, [4], "prenatal remains Thursday regardless of immunization day");
+  assert.equal(getCategory("prenatal").serviceWindows[0].start,"13:00");
   const log = await SystemLog.findOne({ action: "IMMUNIZATION_DAY_CHANGED" }).lean();
   assert.deepEqual([log.metadata.previousWeekday, log.metadata.newWeekday], [4, 3]);
   const stale = await call(kape, "/immunization/settings", "PUT", { weekday: 5, revision: 0 });
@@ -102,7 +102,7 @@ const run = async () => {
   const sunday = await call(kape, "/immunization/settings", "PUT", { weekday: 0, revision: 1 });
   assert.equal(sunday.status, 200, JSON.stringify(sunday.body));
   assert.deepEqual(getCategory("immunization").serviceWeekdays, [0]);
-  assert.deepEqual(getCategory("prenatal").serviceWeekdays, [1, 2, 3, 4, 5, 6]);
+  assert.deepEqual(getCategory("prenatal").serviceWeekdays, [4]);
   await runAutomaticImmunizationAppointments();
   assert.equal(weekdayOf((await live())[0].day), 0, "the automatic visit moves to a Sunday");
   const back = await call(kape, "/immunization/settings", "PUT", { weekday: 3, revision: 2 });

@@ -6,6 +6,16 @@ const { assertValidObjectId } = require("../../utils/objectId");
 const { assignSlot, reassignSlot } = require("../../services/appointment/schedulingService");
 const { announceScheduleChange } = require("../../services/appointment/scheduleFlow");
 const { assignPlan, reassignPlan } = require("./schedulePlans");
+const { isQueuedService } = require("../../config/consultationCategories");
+const { bookingWindowOf, isWindowExempt } = require("../../services/bookingWindow/window");
+const { dayKeyOfDate } = require("../../services/holiday/holidayRules");
+
+/** True when staff booked a resident's doctor request into a month not open yet. */
+const isOverride = (appointment) =>
+  isQueuedService(appointment.consultationType) &&
+  !isWindowExempt(appointment) &&
+  Boolean(appointment.slotStart) &&
+  dayKeyOfDate(appointment.slotStart) > bookingWindowOf().openThrough;
 
 const scheduleHandler = ({ apply, buildPlan, message }) =>
   asyncHandler(async (req, res) => {
@@ -25,7 +35,7 @@ const scheduleHandler = ({ apply, buildPlan, message }) =>
       req,
       appointment,
       missionScheduleId,
-      plan: buildPlan({ missionScheduleId, categoryKey }),
+      plan: buildPlan({ missionScheduleId, categoryKey, outsideBookingWindow: isOverride(appointment) }),
       previousSlotStart: before?.slotStart ?? null,
     });
 

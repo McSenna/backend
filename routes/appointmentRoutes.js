@@ -7,6 +7,7 @@ const missionController = require("../controllers/missionController");
 const appointmentController = require("../controllers/appointmentController");
 const medicalRecordController = require("../controllers/medicalRecordController");
 const intakeController = require("../controllers/provider/intakeController");
+const walkInController = require("../controllers/appointment/walkInController");
 const { redactIntakeForDoctors } = require("../middleware/intakeRedaction");
 
 const router = express.Router();
@@ -27,6 +28,7 @@ router.get("/appointment-providers", auth, appointmentController.listServiceProv
 
 router.post("/appointments", auth, roleCheck(RESIDENT), appointmentController.createAppointment);
 router.get("/appointments/booking-options", auth, roleCheck(RESIDENT), appointmentController.getBookingOptions);
+router.get("/appointments/booking-window", auth, roleCheck(["resident", ...STAFF_READ]), appointmentController.getBookingWindow);
 router.get("/appointments/me", auth, roleCheck(RESIDENT), appointmentController.getMyAppointments);
 
 router.get("/appointments/:id/reschedule-options", auth, redactIntakeForDoctors, roleCheck(RESIDENT_OR_STAFF), appointmentController.getRescheduleOptions);
@@ -35,8 +37,16 @@ router.patch("/appointments/:id/reschedule", auth, redactIntakeForDoctors, roleC
 router.patch("/appointments/:id/check-in", auth, roleCheck(RESIDENT), appointmentController.checkInAppointment);
 router.patch("/appointments/:id/cancel", auth, redactIntakeForDoctors, roleCheck(RESIDENT_OR_STAFF), appointmentController.cancelAppointment);
 
+// A clinical line adds someone who arrived without a booking.
+router.post("/appointments/walk-in", auth, roleCheck(CLINICAL_WRITE), walkInController.addWalkIn);
+router.post("/appointments/walk-in/residents", auth, roleCheck(CLINICAL_WRITE), walkInController.findWalkInResidents);
+
+// The clinical line that runs the visit moves a waiting patient up or back.
+router.patch("/appointments/:id/priority", auth, redactIntakeForDoctors, roleCheck(CLINICAL_WRITE), appointmentController.setAppointmentPriority);
+
 router.get("/appointments/pending", auth, redactIntakeForDoctors, roleCheck(STAFF_READ), appointmentController.getPendingAppointments);
 router.get("/appointments", auth, redactIntakeForDoctors, roleCheck(STAFF_READ), appointmentController.listAppointments);
+router.get("/appointments/schedule", auth, redactIntakeForDoctors, roleCheck(STAFF_READ), appointmentController.getMonthSchedule);
 router.get("/appointments/overview", auth, roleCheck(STAFF_READ), appointmentController.getQueueOverview);
 router.get("/appointments/analytics/by-category", auth, roleCheck(STAFF_READ), appointmentController.getAnalyticsByCategory);
 router.get("/appointments/suggest-slot", auth, roleCheck(STAFF_ADMIN), appointmentController.suggestSlot);

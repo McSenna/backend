@@ -11,6 +11,7 @@ const { ERROR_CODES } = require("../../utils/errorCodes");
 const { resolveRegistrationProfile } = require("./registrationProfile");
 const { assertEmailVerification, consumeEmailVerification } = require("./emailVerificationConfirm");
 const { createResidentAccount } = require("./registrationDecision");
+const { emailVerifiedStamp } = require("../recordRequest/accountEmail");
 const { runMasterListCheck } = require("../masterList/masterListMatcher");
 const { saveGovernmentIdDocument, deleteIdDocumentFile } = require("../storageService");
 const { verifyRegistrationId } = require("../idCheck/registrationIdCheck");
@@ -114,7 +115,7 @@ const submitResidentRegistration = async (body) => {
   let userAndDecision;
   try {
     userAndDecision = await createResidentAccount({
-      accountFields: { ...profile, role: "resident", profilePhoto },
+      accountFields: { ...profile, role: "resident", profilePhoto, ...emailVerifiedStamp(profile.email) },
       masterListCheck: initialCheck,
       idVerified: idCheck.status === "verified" && !idCheck.duplicateIdNumber,
     });

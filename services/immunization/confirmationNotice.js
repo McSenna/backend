@@ -5,7 +5,7 @@ const { BEFORE_YOU_COME } = require("../../config/visitInstructions");
 const { BUSINESS_TIME_ZONE } = require("../../utils/businessCalendar");
 const { confirmedNoticeKey, formatSlotStartForNotification } = require("../appointment/notifications");
 const { visitLabels } = require("../appointment/visitLabels");
-const { queueNumberOf } = require("./queueNumber");
+const { queueNumberText } = require("../../utils/queueNumberText");
 
 const LOCALE = "en-PH";
 
@@ -15,13 +15,13 @@ const confirmationBody = (appointment) => {
     timeZone: BUSINESS_TIME_ZONE, weekday: "short", year: "numeric", month: "short", day: "numeric",
   });
   const time = start.toLocaleTimeString(LOCALE, { timeZone: BUSINESS_TIME_ZONE, hour: "numeric", minute: "2-digit" });
-  const queueNumber = queueNumberOf(start);
+  const { queueNumber } = appointment;
   const { location } = visitLabels(appointment);
   return [
     "Your immunization appointment is confirmed.",
     `Date: ${date}.`,
     `Time: ${time}.`,
-    queueNumber ? `Queue number: ${queueNumber}.` : null,
+    queueNumber ? `Queue number: ${queueNumberText(queueNumber)}.` : null,
     `Place: ${location}.`,
     BEFORE_YOU_COME,
   ].filter(Boolean).join(" ");
@@ -53,4 +53,4 @@ const recordImmunizationConfirmation = ({ appointment, recipientId, session }) =
   );
 };
 
-module.exports = { queueNumberOf, recordImmunizationConfirmation };
+module.exports = { recordImmunizationConfirmation };

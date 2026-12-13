@@ -1,13 +1,5 @@
 "use strict";
 
-// SMS settings, read on every use so a test or a restart with new values takes effect.
-//
-// SMS_MODE decides everything else:
-//   off      (default) the SMS worker does not run at all. Local development shares the
-//            production database, so a laptop must never pick up production texts.
-//   dry_run  texts are written to SMS history and marked "skipped", nothing is sent.
-//            Use only against a database of your own.
-//   live     texts are sent through SMS_PROVIDER. Set this on the production server only.
 const MODES = Object.freeze(["off", "dry_run", "live"]);
 
 const DEFAULT_API_URLS = Object.freeze({ semaphore: "https://api.semaphore.co/api/v4" });

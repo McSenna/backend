@@ -136,6 +136,13 @@ const tests = {
     assert.equal(calls[0].body.attachment, undefined);
   },
 
+  "sends a named file attachment as base64": async () => {
+    configure();
+    accept();
+    await mailer.sendMail({ to: TO, subject: "S", text: "T", attachments: [{ name: "file.pdf", content: Buffer.from("%PDF-test") }] });
+    assert.deepEqual(calls[0].body.attachment, [{ name: "file.pdf", content: Buffer.from("%PDF-test").toString("base64") }]);
+  },
+
   "still counts as accepted when the 201 body is unreadable": async () => {
     configure();
     global.fetch = async (url, init) => {

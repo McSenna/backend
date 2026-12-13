@@ -7,6 +7,7 @@ const { badRequest } = require("../../utils/AppError");
 const { ERROR_CODES } = require("../../utils/errorCodes");
 const { OTP_MAX_VERIFY_ATTEMPTS } = require("./otpDelivery");
 const { NEW_RESIDENT_PRE_CONSULTATION } = require("../../config/preConsultation");
+const { emailVerifiedStamp } = require("../recordRequest/accountEmail");
 
 const maxAttemptsError = () =>
   badRequest(
@@ -72,6 +73,8 @@ const createVerifiedResident = (pending) =>
     verified: true,
     role: "resident",
     profilePhoto: pending.profilePhoto || "",
+    // Reached only after assertOtpMatches accepted the code sent to this address.
+    ...emailVerifiedStamp(pending.email),
     ...NEW_RESIDENT_PRE_CONSULTATION,
   });
 

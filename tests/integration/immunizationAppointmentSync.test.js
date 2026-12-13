@@ -32,6 +32,7 @@ const ALL_KEYS = ["bcg-1", "hepb-1", "penta-1", "opv-1", "pcv-1", "penta-2", "op
     await Schedule.updateOne({ _id: schedule._id }, { $set: { activationStatus: "active", verifiedBy: "Test only", verifiedOn: "2026-07-01" } });
     assert.equal(schedule.vaccines.find((vaccine) => vaccine.key === "penta").minIntervalDays, 28, "intervals come from the schedule");
     const midwife = new mongoose.Types.ObjectId();
+    await User.collection.insertOne({_id:midwife,fullname:'Synthetic midwife',email:'sync.midwife@example.test',role:'midwife',status:'active',verified:true});
     let count = 0;
     const mother = async () => {
       count += 1;
@@ -184,6 +185,17 @@ const ALL_KEYS = ["bcg-1", "hepb-1", "penta-1", "opv-1", "pcv-1", "penta-2", "op
     for (const key of ["bcg-1", "hepb-1"]) await give(thursday, key, "2026-09-01");
     await runImmunizationAppointmentSync(thursday._id, { now: at("2026-09-01") });
     assert.deepEqual((await live(thursday)).map((row) => row.day), ["2026-10-15"]);
+
+    // A prior resident service request is fulfilled by the program appointment,
+    // with the original request retained as history rather than left pending.
+    const requested = await baby("2026-09-01");
+    const placeholder = await Appointment.create({resident:requested.owner._id,consultationType:'immunization',status:'pending',ageTier:4,prioritySortKey:4,automaticReason:'resident_service_request',requestedImmunizationBabyId:requested._id,bookingRequestKey:'immunization-handoff-test',automationActiveKey:`request:${requested.owner._id}:immunization`});
+    const handed=await sync(requested,"2026-09-01");
+    const fulfilled=await Appointment.findById(placeholder._id);
+    assert.equal(fulfilled.status,'cancelled');assert.equal(String(fulfilled.supersededBy),handed.appointment._id);
+    assert.equal(fulfilled.automationActiveKey,undefined);
+    const assigned=await Appointment.findById(handed.appointment._id);
+    assert.ok(assigned.slotStart.getHours()>=8 && assigned.slotEnd.getHours()<=11,'assigned immunization time ends by 11 AM');
 
     // Nothing books before the health center verifies the schedule.
     await Schedule.updateOne({ _id: schedule._id }, { $set: { activationStatus: "pending_verification" } });

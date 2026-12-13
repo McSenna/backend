@@ -1,5 +1,6 @@
 "use strict";
 
+const { queueNumberText } = require("../../utils/queueNumberText");
 const Appointment = require("../../models/Appointment");
 const logger = require("../../utils/logger");
 const { processMissionSchedulePriorityQueue } = require("../triageQueue");
@@ -83,7 +84,10 @@ const notifyScheduleChange = async ({
         type: notification.type,
         title: notification.title,
         body: truncateNotificationBody(
-          notification.residentBody({ appointmentTypeLabel, details, doctorLabel })
+          [
+            notification.residentBody({ appointmentTypeLabel, details, doctorLabel }),
+            populated.queueNumber ? `Queue number: ${queueNumberText(populated.queueNumber)}.` : null,
+          ].filter(Boolean).join(" ")
         ),
         time: timeLabel,
         tone: notification.tone,

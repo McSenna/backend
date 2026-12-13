@@ -50,6 +50,8 @@ const run = async ({ request }, check) => {
   const doctor = await createUser("doctor");
   const admin = await createUser("admin");
   const [ana, bea, cara, dee] = [await createUser("resident"), await createUser("resident"), await createUser("resident"), await createUser("resident")];
+  await createUser('bhw');
+  await require('../../models/User').updateMany({role:'resident'},{$set:{preConsultationStatus:'completed'}});
   const MON = upcomingDateKey(1, 1);
   const TUE = upcomingDateKey(2, 1);
   const THU = upcomingDateKey(4, 1);
@@ -59,7 +61,7 @@ const run = async ({ request }, check) => {
     const { body } = await request("/appointments", {
       method: "POST",
       token: who.token,
-      body: { consultationType: "bp_checking", description: "Monthly reading", appointmentDate: dateKey, slotStart: iso(localAt(dateKey, time)), requestKey: key },
+      body: { consultationType: "bp_checking", description: "Monthly reading", requestKey: key },
     });
     const confirmations = await nextEmail();
     check(`booking ${key} is confirmed by its own email`, confirmations.length === 1 && confirmations[0].subject === "MaslogCare – Your Appointment is Confirmed");
@@ -70,15 +72,17 @@ const run = async ({ request }, check) => {
 
   console.log("\nA resident moves a BP visit");
   const anaBp = await bookBp(ana, MON, "09:00", "change-email-ana");
-  const moved = await reschedule(anaBp._id, ana, { appointmentDate: TUE, slotStart: iso(localAt(TUE, "10:00")) });
+  const moved = await reschedule(anaBp._id, ana, {requestKey:"email-replacement-ana"});
   check("the reschedule succeeds", moved.status === 200, `${moved.status} ${moved.body.message}`);
+  const originalDetails=formatAppointmentDetails(anaBp.slotStart);
+  const movedDetails=formatAppointmentDetails(moved.body.appointment.slotStart);
   const [movedEmail, ...extraMoved] = await nextEmail();
   check("one rescheduled email goes to the account holder", movedEmail?.to === ana.user.email && extraMoved.length === 0 && movedEmail.subject === "MaslogCare – Appointment Rescheduled", movedEmail?.subject);
   check(
     "it names the service, the new time and the time it left",
     movedEmail?.text.includes("Your BP Checking appointment has been rescheduled") &&
-      movedEmail.text.includes(`Date: ${dayLabel(TUE, "10:00")}`) && movedEmail.text.includes("Time: 10:00 AM") &&
-      movedEmail.text.includes(`Previous schedule: ${dayLabel(MON, "09:00")} at 9:00 AM`) &&
+      movedEmail.text.includes(`Date: ${movedDetails.date}`) && movedEmail.text.includes(`Time: ${movedDetails.time}`) &&
+      movedEmail.text.includes(`Previous schedule: ${originalDetails.date} at ${originalDetails.time}`) &&
       movedEmail.text.includes("Location: Barangay Maslog health center"),
     movedEmail?.text
   );
@@ -92,7 +96,7 @@ const run = async ({ request }, check) => {
   check(
     "it names the time that was given up and the reason",
     cancelEmail?.text.includes("Your BP Checking appointment has been cancelled.") &&
-      cancelEmail.text.includes(`Date: ${dayLabel(TUE, "10:00")}`) && cancelEmail.text.includes("Time: 10:00 AM") &&
+      cancelEmail.text.includes(`Date: ${movedDetails.date}`) && cancelEmail.text.includes(`Time: ${movedDetails.time}`) &&
       cancelEmail.text.includes("Reason: Schedule conflict") && cancelEmail.text.includes(NOT_YOU) &&
       !/undefined|null|1970/.test(cancelEmail.text),
     cancelEmail?.text
@@ -126,16 +130,21 @@ const run = async ({ request }, check) => {
     slotStart: localAt(THU, "11:00"), slotEnd: localAt(THU, "11:20"), approvedAt: new Date(),
     statusHistory: [{ status: "confirmed", timestamp: new Date() }],
   });
-  const missionMove = await reschedule(visit._id, cara, { missionScheduleId: String(mission._id), slotStart: iso(localAt(THU, "14:00")) });
+  const nextDay=new Date(localAt(THU,'00:00'));nextDay.setDate(nextDay.getDate()+1);
+  const nextKey=require('../../services/immunization/weeklyCalendar').dayKeyOf(nextDay);
+  await request('/mission-schedule',{method:'POST',token:doctor.token,body:{date:nextKey,categories:[{categoryKey:'consultation',durationMinutes:20}],startTime:'08:00',endTime:'09:00'}});
+  const missionMove = await reschedule(visit._id,cara,{requestKey:'email-mission-replacement'});
   check("the mission reschedule succeeds", missionMove.status === 200, `${missionMove.status} ${missionMove.body.message}`);
-  const [missionEmail] = await nextEmail();
+  const missionEmails = await nextEmail();
+  const missionEmail=missionEmails.find(email=>email.subject==="MaslogCare – Appointment Rescheduled");
   check(
     "the email names the doctor and both times",
     missionEmail?.to === cara.user.email && missionEmail.text.includes(`Doctor: ${doctor.user.fullname}`) &&
-      missionEmail.text.includes("Time: 2:00 PM") && missionEmail.text.includes("at 11:00 AM"),
+      missionEmail.text.includes("Time: 8:00 AM") && missionEmail.text.includes("at 11:00 AM"),
     missionEmail?.text
   );
-  const sameTime = await reschedule(visit._id, cara, { missionScheduleId: String(mission._id), slotStart: iso(localAt(THU, "14:00")) });
+  await nothingSent();
+  const sameTime = await reschedule(visit._id,cara,{requestKey:"email-mission-replacement"});
   check("a repeated request for the same time sends no second email", sameTime.status === 200 && (await nothingSent()), `${sameTime.status}`);
 
   console.log("\nRefused changes send nothing");
@@ -154,7 +163,7 @@ const run = async ({ request }, check) => {
   brevo = "accept";
   const deeSecond = await bookBp(dee, TUE, "11:00", "change-email-dee-2");
   brevo = "throw";
-  const network = await reschedule(deeSecond._id, dee, { appointmentDate: TUE, slotStart: iso(localAt(TUE, "11:30")) });
+  const network = await reschedule(deeSecond._id,dee,{requestKey:"email-network-replacement"});
   check("a network failure still reschedules the visit", network.status === 200 && (await nextEmail()).length === 1, `${network.status}`);
   brevo = "accept";
 };

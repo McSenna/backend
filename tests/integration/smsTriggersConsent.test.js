@@ -35,6 +35,8 @@ const textsFor = (appointmentId) => SmsMessage.find({ appointment: appointmentId
     const bea = await createUser("resident");
     const admin = await createUser("admin");
     const doctor = await createUser("doctor");
+    await createUser('bhw');
+    await User.updateMany({role:'resident'},{$set:{preConsultationStatus:'completed'}});
     // An account made before the switch existed has no field at all; it must read as on.
     await User.collection.updateOne({ _id: ana.user._id }, { $unset: { smsNotificationsEnabled: "" } });
     const MON = upcomingDateKey(1, 1);
@@ -45,14 +47,14 @@ const textsFor = (appointmentId) => SmsMessage.find({ appointment: appointmentId
       const { status, body } = await request("/appointments", {
         method: "POST",
         token: who.token,
-        body: { consultationType: "bp_checking", description: "Monthly reading", appointmentDate: dateKey, slotStart: iso(localAt(dateKey, time)), requestKey: key },
+        body: { consultationType: "bp_checking", description: "Monthly reading", requestKey: key },
       });
       const id = body.appointment?._id;
       await eventually(() => Notification.exists({ appointment: id, recipient: who.user._id, type: "appointment_confirmed" }));
-      return { status, id };
+      return { status, id,slotStart:body.appointment?.slotStart };
     };
     const reschedule = (id, who, dateKey, time) =>
-      request(`/appointments/${id}/reschedule`, { method: "PATCH", token: who.token, body: { appointmentDate: dateKey, slotStart: iso(localAt(dateKey, time)) } });
+      request(`/appointments/${id}/reschedule`, { method: "PATCH", token: who.token, body: who.user.role==="resident"?{requestKey:`sms-auto-replace-${id}`}:{ appointmentDate: dateKey, slotStart: iso(localAt(dateKey, time)) } });
     const cancel = (id, who) => request(`/appointments/${id}/cancel`, { method: "PATCH", token: who.token, body: { reason: "Schedule conflict" } });
 
     console.log("\nBooking");
@@ -61,7 +63,7 @@ const textsFor = (appointmentId) => SmsMessage.find({ appointment: appointmentId
     await cycle();
     let texts = await textsFor(anaVisit.id);
     check("a confirmed booking sends one confirmation text", texts.length === 1 && texts[0].type === "appointment_approved" && texts[0].status === "queued", JSON.stringify(texts.map((t) => [t.type, t.status])));
-    check("it names the date, the time and the place", /confirmed for .+2\d{3} at 9:00 AM at /.test(texts[0]?.message ?? ""), texts[0]?.message);
+    check("it names the date, the time and the place", /confirmed for .+2\d{3} at .+ at /.test(texts[0]?.message ?? ""), texts[0]?.message);
     check("it never names the service", !/BP|blood pressure/i.test(texts[0]?.message ?? ""));
 
     console.log("\nStaff reschedule and the resident's own");
@@ -70,12 +72,12 @@ const textsFor = (appointmentId) => SmsMessage.find({ appointment: appointmentId
     await cycle();
     texts = await textsFor(anaVisit.id);
     const movedText = texts.find((text) => text.type === "appointment_rescheduled");
-    check("the resident is texted the new and the old time", /moved from .+9:00 AM to .+10:00 AM/.test(movedText?.message ?? ""), movedText?.message);
+    check("the resident is texted the new and the old time", /moved from .+ to .+10:00 AM/.test(movedText?.message ?? ""), movedText?.message);
     const selfMoved = await reschedule(anaVisit.id, ana, WED, "11:00");
     check("the resident's own reschedule succeeds", selfMoved.status === 200, `${selfMoved.status} ${selfMoved.body.message}`);
     await cycle();
     const ownMove = (await textsFor(anaVisit.id)).filter((text) => text.type === "appointment_rescheduled");
-    check("the resident's own reschedule is texted too, with the new and old time", ownMove.length === 2 && /moved from .+10:00 AM to .+11:00 AM/.test(ownMove[1].message), JSON.stringify(ownMove.map((t) => t.message)));
+    check("the resident's own reschedule is texted too, with the new and old time", ownMove.length === 2 && /moved from .+10:00 AM to .+/.test(ownMove[1].message), JSON.stringify(ownMove.map((t) => t.message)));
 
     console.log("\nCancellation, once even when retried");
     const cancelled = await cancel(anaVisit.id, admin);
@@ -84,12 +86,12 @@ const textsFor = (appointmentId) => SmsMessage.find({ appointment: appointmentId
     await Promise.all([cycle(), cycle()]);
     const cancelTexts = (await textsFor(anaVisit.id)).filter((text) => text.type === "appointment_cancelled");
     check("the retried cancel changes nothing", retried.status >= 400 || retried.body.appointment?.status === "cancelled", String(retried.status));
-    check("exactly one cancellation text, naming the cancelled time", cancelTexts.length === 1 && /on .+11:00 AM has been cancelled/.test(cancelTexts[0].message), JSON.stringify(cancelTexts.map((t) => t.message)));
+    check("exactly one cancellation text, naming the cancelled time", cancelTexts.length === 1 && /on .+ has been cancelled/.test(cancelTexts[0].message), JSON.stringify(cancelTexts.map((t) => t.message)));
     const beaVisit = await bookBp(bea, MON, "10:00", "sms-trigger-bea");
     await cancel(beaVisit.id, bea);
     await cycle();
     const ownCancel = (await textsFor(beaVisit.id)).filter((text) => text.type === "appointment_cancelled");
-    check("the resident's own cancellation is texted too", ownCancel.length === 1 && /on .+10:00 AM has been cancelled/.test(ownCancel[0].message), JSON.stringify(ownCancel.map((t) => t.message)));
+    check("the resident's own cancellation is texted too", ownCancel.length === 1 && /on .+ has been cancelled/.test(ownCancel[0].message), JSON.stringify(ownCancel.map((t) => t.message)));
 
     console.log("\nProvider down while booking");
     provider.behavior = "down";

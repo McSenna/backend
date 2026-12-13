@@ -35,8 +35,8 @@ check("the key round-trips", dayKeyOf(dayStartOf(THU)) === THU);
 
 console.log("\nPositions: 8:00 to 11:50, ten minutes apart");
 const starts = positionStarts("immunization", dayStartOf(THU));
-check("24 positions in the morning window", starts.length === 24, `${starts.length}`);
-check("the first is 8:00 and the last 11:50", starts[0].getTime() === at(THU, "08:00").getTime() && starts.at(-1).getTime() === at(THU, "11:50").getTime());
+check("18 positions in the morning window", starts.length === 18, `${starts.length}`);
+check("the first is 8:00 and the last 10:50", starts[0].getTime() === at(THU, "08:00").getTime() && starts.at(-1).getTime() === at(THU, "10:50").getTime());
 check("each is exactly 10 minutes after the last", starts.every((s, i) => i === 0 || s - starts[i - 1] === 600000));
 
 console.log("\nBooking window: Thursdays in the next 8 weeks");

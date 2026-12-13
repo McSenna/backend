@@ -25,6 +25,7 @@ const MODULE_RULES = [
   { test: /^SCHEDULE_/, module: "Scheduling", logType: "Schedule Management" },
   { test: /^IMMUNIZATION_(DAY|SETTINGS)_|^VACCINE_SCHEDULE_/, module: "Scheduling", logType: "Schedule Management" },
   { test: /^BP_FOLLOW_UP_/, module: "Scheduling", logType: "Schedule Management" },
+  { test: /^BOOKING_/, module: "Scheduling", logType: "Schedule Management" },
   { test: /^INVENTORY_/, module: "Inventory", logType: "Inventory Management" },
   { test: /^MASTER_RESIDENT/, module: "Master List", logType: "Master List Management" },
 ];
@@ -64,6 +65,9 @@ const WARNING_ACTIONS = new Set([
   "BP_FOLLOW_UP_ACCESS_DENIED",
   "BP_FOLLOW_UP_CANCELLED",
   "BP_FOLLOW_UP_FAILED",
+  "RECORD_REQUEST_DENIED",
+  "RECORD_REQUEST_APPROVAL_REVOKED",
+  "RECORD_REQUEST_DELIVERY_UNCERTAIN",
 ]);
 
 const SUCCESS_ACTIONS = new Set([
@@ -74,6 +78,7 @@ const SUCCESS_ACTIONS = new Set([
   "APPOINTMENT_APPROVED",
   "APPOINTMENT_CREATED",
   "APPOINTMENT_COMPLETED",
+  "APPOINTMENT_FOLLOW_UP_CREATED",
   "RECORD_CREATED",
   "SCHEDULE_CREATED",
   "INVENTORY_ITEM_CREATED",
@@ -91,6 +96,8 @@ const SUCCESS_ACTIONS = new Set([
   "ACCOUNT_MASTER_LINKED",
   "SMS_SENT",
   "SMS_DELIVERED",
+  "RECORD_REQUEST_APPROVED",
+  "RECORD_REQUEST_DELIVERED",
 ]);
 
 const deriveSeverity = (action, success) => {

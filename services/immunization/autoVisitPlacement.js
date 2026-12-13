@@ -30,16 +30,24 @@ const findPosition = async ({ day, immunizationDays, now, excludeId = null, sess
   for (let candidate = day; candidate <= last; candidate = nextImmunizationDay(addDays(candidate, 1), immunizationDays)) {
     if (await findHolidayOn(candidate, session)) continue;
     await lockBookingDay(`immunization:${candidate}`, session);
-    const booked = await loadBookedOnDay("immunization", new Date(`${candidate}T00:00:00+08:00`), session);
-    const start = positionsOn(candidate).find(
-      (position) => position > now && !hasConflict(booked, position, new Date(position.getTime() + duration), excludeId),
-    );
-    if (start) return { start, end: new Date(start.getTime() + duration) };
+    const booked = await loadBookedOnDay("immunization", require("./weeklyCalendar").dayStartOf(candidate), session);
+    const {availableProviders,providerAt}=require('../automaticScheduling/providers');
+    const providers=await availableProviders('immunization',candidate,session);
+    for(const provider of [...providers].sort((a,b)=>String(a._id).localeCompare(String(b._id))))await lockBookingDay(`provider:${provider._id}:${candidate}`,session);
+    for(const start of positionsOn(candidate)){
+      const end=new Date(start.getTime()+duration);
+      if(start<=now||hasConflict(booked,start,end,excludeId))continue;
+      const provider=await providerAt(providers,start,end,session,excludeId);
+      if(provider)return {start,end,provider};
+    }
   }
   return null;
 };
 
-const slotFields = ({ start, end }, dueOn) => ({
+const slotFields = ({ start, end, provider }, dueOn) => ({
+  scheduledProvider: provider,
+  location: require("../../config/healthCenter").HEALTH_CENTER_NAME,
+  clinicalDueOn: dueOn,
   slotStart: start,
   slotEnd: end,
   immunizationSlotKey: start.toISOString(),
@@ -69,6 +77,7 @@ const createAutoVisit = async ({ baby, account, plan, doseKeys, place, now, acto
       prioritySortKey: ageToTier(ageYears),
       ageAtSubmission: ageYears,
       ...slotFields(place, plan.date),
+      clinicalDueOn: plan.doses.map(dose=>dose.dueOn).filter(Boolean).sort()[0] ?? plan.date,
       assignedCategoryKey: "immunization",
       assignedDurationMinutes: durationMinutes,
       assignedAt: now,
@@ -85,7 +94,8 @@ const createAutoVisit = async ({ baby, account, plan, doseKeys, place, now, acto
 /** Moves a visit to its new due day. The parent hears about the new date. */
 const moveAutoVisit = async ({ row, plan, doseKeys, place, now, actorId, session }) => {
   const moved = place.start.getTime() !== new Date(row.slotStart).getTime();
-  row.set({ ...slotFields(place, plan.date), immunizationDoseKeys: doseKeys });
+  row.set({ ...slotFields(place, plan.date), clinicalDueOn: plan.doses.map(dose=>dose.dueOn).filter(Boolean).sort()[0] ?? plan.date, immunizationDoseKeys: doseKeys, schedulingIssue: null });
+  if (row.status === "pending") row.status = "confirmed";
   if (moved) {
     row.assignedAt = now;
     row.statusHistory.push(historyEntry(row.status, now, actorId, "Moved to the baby's next due date"));

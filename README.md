@@ -75,6 +75,21 @@ REST and Socket.IO accept the same origins. Without `NODE_ENV=production`
 (local development), any localhost or private-network origin is also accepted,
 so Expo's changing web port and Wi-Fi address keep working.
 
+## Booking window, follow-ups and queue numbers
+
+- Residents' doctor requests (general checkup, consultation) are dated only up to the end of this month before the 13th, and up to the end of next month from the 13th (`config/bookingWindow.js`). Staff assignment, doctor follow-ups and BHW referrals are not held by it.
+- A doctor's follow-up date books a confirmed visit when the visit is completed. A full or closed date refuses the completion and names the next open one.
+- Every confirmed visit has a queue number per day and line (`Q001`). It is a ticket, not the call order.
+- No cron job. The one-minute worker records each month's opening once, tells residents and fills missing numbers. The month already open at first deployment is not announced.
+
+Deploying, in order:
+
+1. `npm run migrate:automatic-scheduling`, read the counts, then `npm run migrate:automatic-scheduling -- --apply` (from the earlier request-only change, not yet applied).
+2. Deploy the API.
+3. `npm run migrate:doctor-follow-ups`, read the counts, then add `-- --apply`. Applying notifies each resident it books.
+4. Deploy the web build from `maslogCare/`.
+5. Check both Render services. `backend-23nr`, which the live site calls, does not deploy by itself.
+
 ## Email (Brevo)
 
 Every email goes through `services/mailer/mailService.js`, which calls Brevo's
@@ -93,6 +108,37 @@ A successful send means Brevo accepted the message, not that it arrived. Bounces
 and blocks appear later in Brevo's transactional logs. Each email is attempted
 once with a 10 second timeout and no automatic retry, because a retry after a
 timeout could send the same email twice.
+
+## Medical records requests
+
+Residents ask for a copy of their records from the Records screen; doctors and
+midwives decide in "Record requests". Code: `services/recordRequest/`, routes in
+`routes/recordRequestRoutes.js`, settings in `config/recordRequests.js`.
+
+- **Approval before release.** Nothing is read into a PDF, stored or emailed until
+  a doctor or midwife approves, after an explicit "Start review". Denying, asking
+  for more information, revoking or cancelling never sends anything, and revoking
+  or cancelling destroys a prepared file.
+- **Verified address only.** The PDF goes to the account email, and only when
+  `emailVerifiedAt` is set for that exact address (sign-up sets it; older accounts
+  confirm a 6-digit code in the request flow). The address cannot be changed per request.
+- **One send.** Delivery claims the request before preparing and again before
+  sending, so two clicks or two servers cannot both send it. If Brevo did not
+  answer, the attempt is "outcome unknown" and a retry needs the reviewer to
+  accept that the resident may get two copies. Mock mode (no Brevo key, or the
+  test runner) is recorded as a failure, never as sent.
+- **Discreet email.** The subject and text say only that a requested document is
+  attached. The PDF holds the resident's view of each record (no staff notes).
+- **Audit.** `RECORD_REQUEST_*` actions in System Logs carry status, revision
+  and failure code only, never names, purposes or record contents.
+
+Before delivery works in production:
+
+1. Get the health center's written agreement that records may be sent as an email attachment, then set `RECORD_EMAIL_ATTACHMENTS=allowed`. Until then approved requests wait with "Attachments not allowed".
+2. Set `RECORD_RELEASE_SECRET` (32+ random characters) on Render.
+3. Check that `BREVO_API_KEY` and `BREVO_SENDER_EMAIL` are set (see Email above).
+4. Optionally set `RECORD_DELIVERY_WORKER=on` on the production server only.
+5. Deploy the backend by hand: the production service does not auto-deploy.
 
 ## Security notes
 

@@ -128,6 +128,9 @@ function validateMedicalRecordInput(categoryKey, input, { optionalKeys = [], vis
     if (value !== undefined) serviceDetails[field.key] = value;
   }
   checkBloodPressureOrder(serviceDetails, errors);
+  for (const key of ["gestationalAgeWeeks", "gestationalAgeDays"]) {
+    if (serviceDetails[key] !== undefined && !Number.isInteger(serviceDetails[key])) errors.push("Pregnancy age must use whole weeks and additional days.");
+  }
 
   const statusField = FOLLOW_UP_FIELDS.find((f) => f.key === "healthStatus");
   const healthStatus = read(statusField, body.healthStatus) ?? null;

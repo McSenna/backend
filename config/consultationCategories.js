@@ -1,9 +1,6 @@
 "use strict";
 
-const { immunizationWeekday, WEEKDAY_NAMES } = require("./immunizationDay");
-
-// Prenatal runs the health center's working days except the immunization weekday.
-const PRENATAL_BASE_WEEKDAYS = [1, 2, 3, 4, 5, 6];
+const { immunizationWeekday } = require("./immunizationDay");
 
 const CONSULTATION_CATEGORIES = [
   {
@@ -28,31 +25,11 @@ const CONSULTATION_CATEGORIES = [
     durationMinutes: 20,
     residentBookable: true,
     queueRole: "midwife",
-    // Runs on the health center's regular hours, never on a medical mission
-    // (2026-11-07). The resident picks the date and time, as for BP checking.
     scheduling: "weekly",
-    residentPicksTime: true,
-    // Date#getDay() numbering: Monday to Saturday except the immunization day.
-    // Sunday remains closed.
-    get serviceWeekdays() {
-      const immunizationDay = immunizationWeekday();
-      return PRENATAL_BASE_WEEKDAYS.filter((day) => day !== immunizationDay);
-    },
-    get closedWeekdayReasons() {
-      const day = immunizationWeekday();
-      return {
-        [day]: `Prenatal appointments are unavailable on ${WEEKDAY_NAMES[day]}s because the midwife is assigned to immunization services. Please choose another available day.`,
-      };
-    },
-    // 20-minute visits: 08:00 to 12:00 and 13:00 to 16:00 on regular days;
-    // Saturday is a half day.
-    serviceWindows: [
-      { start: "08:00", end: "12:00" },
-      { start: "13:00", end: "16:00" },
-    ],
-    serviceWindowsByWeekday: {
-      6: [{ start: "08:00", end: "12:00" }],
-    },
+    residentPicksTime: false,
+    // Facility requirement supplied on 2026-12-13, not a clinical guideline.
+    serviceWeekdays: [4],
+    serviceWindows: [{ start: "13:00", end: "17:00" }],
   },
   {
     key: "immunization",
@@ -60,6 +37,7 @@ const CONSULTATION_CATEGORIES = [
     order: 3,
     description: "Scheduled vaccination and immunization services.",
     durationMinutes: 10,
+    // Not offered to residents: visits come from the baby's vaccine schedule (kape, 2026-12-13).
     residentBookable: false,
     queueRole: "midwife",
     // Date#getDay() numbering: the health center's immunization day, an admin
@@ -74,7 +52,9 @@ const CONSULTATION_CATEGORIES = [
     // and the server hands them out first come, first served.
     scheduling: "weekly",
     // Mornings only, as the health office decided on 2026-10-01.
-    serviceWindows: [{ start: "08:00", end: "12:00" }],
+    serviceWindows: [{ start: "08:00", end: "11:00" }],
+    // Recording/completion retains the pre-existing clinical session.
+    serviceCompletionWindows: [{ start: "08:00", end: "12:00" }],
     // Automatic visits fall on the day a dose is due (moved to the next listed
     // weekday); a full day rolls forward to the next one within this horizon.
     bookingHorizonWeeks: 8,
@@ -103,7 +83,7 @@ const CONSULTATION_CATEGORIES = [
     // Runs on its own regular schedule, never on a medical mission (2026-11-06).
     scheduling: "weekly",
     // The resident picks the date and the start time. Immunization's is assigned.
-    residentPicksTime: true,
+    residentPicksTime: false,
     // Date#getDay() numbering: Monday to Saturday. Sunday is closed.
     serviceWeekdays: [1, 2, 3, 4, 5, 6],
     // Starts run every `durationMinutes` from each window's start, and the last

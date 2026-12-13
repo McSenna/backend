@@ -17,12 +17,19 @@ const REQUEST_TIMEOUT_MS = 10000;
 // message for sending, not that it reached the inbox.
 // There is one attempt only: after a timeout Brevo may already have accepted the
 // message, so an automatic retry could send it twice.
-async function sendMail({ to, subject, text }) {
+// Only { name, content: Buffer } attachments are sent; any other shape is
+// dropped, as before attachments existed. Callers decide whether policy allows
+// one: only records requests send any, behind RECORD_EMAIL_ATTACHMENTS.
+const isAttachment = (file) =>
+  typeof file?.name === "string" && file.name.length > 0 && file.content instanceof Uint8Array;
+
+async function sendMail({ to, subject, text, attachments: requested = [] }) {
+  const attachments = Array.isArray(requested) ? requested.filter(isAttachment) : [];
   const config = getMailConfig();
   const maskedTo = maskEmail(to);
 
   if (!config.enabled || config.provider === "mock") {
-    logger.info("Mock mode active: simulated email send", { to: maskedTo, subject });
+    logger.info("Mock mode active: simulated email send", { to: maskedTo, subject, attachments: attachments.length });
     return { messageId: `mock-${Date.now()}`, mock: true };
   }
 
@@ -50,6 +57,9 @@ async function sendMail({ to, subject, text }) {
         to: [{ email: to }],
         subject,
         textContent: text,
+        ...(attachments.length
+          ? { attachment: attachments.map((file) => ({ name: file.name, content: Buffer.from(file.content).toString("base64") })) }
+          : {}),
       }),
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });

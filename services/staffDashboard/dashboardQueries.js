@@ -11,7 +11,7 @@ const {
   SLOT_OCCUPYING_STATUSES,
 } = require("./dashboardConstants");
 
-const QUEUE_SELECT = "consultationType status slotStart slotEnd resident isUrgent childName";
+const QUEUE_SELECT = "consultationType status slotStart slotEnd resident isUrgent childName queueNumber";
 
 const summaryFacets = (match, { start, end, breakdownStart }) => {
   const todayScheduled = {

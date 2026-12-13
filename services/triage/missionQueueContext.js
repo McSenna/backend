@@ -5,12 +5,12 @@ const MissionSchedule = require("../../models/MissionSchedule");
 const { isWeeklyService, validateDurationForCategory } = require("../../config/consultationCategories");
 const { listOpenStarts } = require("../../utils/slotAvailability");
 const { tagPendingAppointments, byPriorityThenCreated } = require("./triagePriority");
-const { SLOT_OCCUPYING_STATUSES } = require("../queueScope");
+const { loadBookedForMission } = require("../appointment/slotService");
 const { isServiceDay } = require("../appointment/serviceDayRules");
 const logger = require("../../utils/logger");
 
 const PENDING_SELECT =
-  "consultationType createdAt ageTier prioritySortKey ageAtSubmission reschedulePriorityAt childDateOfBirth _id";
+  "consultationType createdAt ageTier prioritySortKey ageAtSubmission reschedulePriorityAt childDateOfBirth clinicalDueOn schedulingNotBeforeOn source _id";
 
 const buildMissionCategoryMap = (mission) => {
   const map = new Map();
@@ -18,21 +18,6 @@ const buildMissionCategoryMap = (mission) => {
     if (category?.categoryKey) map.set(category.categoryKey, category.durationMinutes);
   }
   return map;
-};
-
-const loadBookedSimulation = async (missionId) => {
-  const booked = await Appointment.find({
-    missionSchedule: missionId,
-    status: { $in: SLOT_OCCUPYING_STATUSES },
-  })
-    .select("slotStart slotEnd _id")
-    .lean();
-
-  return booked.map((entry) => ({
-    _id: entry._id,
-    slotStart: entry.slotStart,
-    slotEnd: entry.slotEnd,
-  }));
 };
 
 const loadRankedPending = async (residentFields) => {
@@ -69,7 +54,7 @@ const loadMissionQueue = async (missionScheduleId, residentFields) => {
   return {
     mission,
     missionCategoryMap: buildMissionCategoryMap(mission),
-    bookedSim: await loadBookedSimulation(mission._id),
+    bookedSim: await loadBookedForMission(mission._id),
     pending: await loadRankedPending(residentFields),
   };
 };
@@ -89,6 +74,8 @@ const planSlotFor = ({ appointment, mission, missionCategoryMap, bookedSim }) =>
   // moves off it, and must never confirm someone into a time that has passed.
   const [slotStartIso] = listOpenStarts(mission, bookedSim, validated.durationMinutes, null);
   if (!slotStartIso) return null;
+  const notBefore = [appointment.clinicalDueOn, appointment.schedulingNotBeforeOn].filter(Boolean).sort().at(-1);
+  if (notBefore && require("../immunization/weeklyCalendar").dayKeyOf(new Date(slotStartIso)) < notBefore) return null;
 
   return { categoryKey, durationMinutes: validated.durationMinutes, slotStartIso };
 };

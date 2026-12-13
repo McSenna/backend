@@ -5,12 +5,14 @@ const {
   createAppointment,
   getBookingOptions,
   getMyAppointments,
+  getBookingWindow,
 } = require("./appointment/bookingController");
 const {
   getPendingAppointments,
   listAppointments,
   getQueueOverview,
   getAnalyticsByCategory,
+  getMonthSchedule,
 } = require("./appointment/queueController");
 const {
   assignAppointment,
@@ -23,7 +25,7 @@ const {
   rescheduleAppointment,
   getRescheduleOptions,
 } = require("./appointment/residentActionController");
-const { checkInAppointment } = require("./appointment/checkInController");
+const { checkInAppointment, setAppointmentPriority } = require("./appointment/checkInController");
 const {
   STAFF_ROLES,
   SLOT_OCCUPYING_STATUSES,
@@ -36,10 +38,12 @@ module.exports = {
   createAppointment,
   getBookingOptions,
   getMyAppointments,
+  getBookingWindow,
   getPendingAppointments,
   listAppointments,
   getQueueOverview,
   getAnalyticsByCategory,
+  getMonthSchedule,
   assignAppointment,
   reassignAppointment,
   rejectAppointment,
@@ -47,6 +51,7 @@ module.exports = {
   rescheduleAppointment,
   getRescheduleOptions,
   checkInAppointment,
+  setAppointmentPriority,
   suggestSlot,
   STAFF_ROLES,
   SLOT_OCCUPYING_STATUSES,

@@ -6,6 +6,7 @@ const User = require("../../models/User");
 const { BUSINESS_TIME_ZONE, calendarDayIn } = require("../../utils/businessCalendar");
 const { queueSmsMessages } = require("./smsQueue");
 const { nextDayKey } = require("./smsContent");
+const { followUpKey } = require("../followUp/book");
 const { IMMUNIZATION } = require("./smsEligibility");
 const { immunizationReminders, withoutOptedOut, startOfManilaDay } = require("./smsReminderStages");
 
@@ -67,9 +68,14 @@ const followUpEntries = async (now) => {
   const records = await MedicalRecord.find({ followUpRequired: true, followUpDate: { $gte: startOfManilaDay(today) } })
     .select("resident masterResidentId followUpDate updatedAt")
     .lean();
+  // A follow-up booked as a visit is texted as an appointment, not a second time from the record.
+  const booked = await Appointment.find({ automationEventKey: { $in: records.map((record) => followUpKey(record._id)) } })
+    .select("sourceEncounter")
+    .lean();
+  const held = new Set(booked.map((appointment) => String(appointment.sourceEncounter)));
   const recipientOf = await followUpRecipients(records);
   const entries = [];
-  for (const record of records) {
+  for (const record of records.filter((row) => !held.has(String(row._id)))) {
     const recipient = recipientOf(record);
     const followUpDay = calendarDayIn(record.followUpDate);
     if (!recipient || !followUpDay) continue;

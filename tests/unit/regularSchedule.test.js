@@ -41,7 +41,7 @@ const visit = (id, key, time, minutes = 10) => ({ _id: id, slotStart: at(key, ti
 const start = (appointmentDate, time, now = FRIDAY_BEFORE) => thrown(() => parseRegularStart(BP, { appointmentDate, slotStart: at(appointmentDate, time).toISOString() }, now));
 
 console.log("\nBP checking is its own regular schedule, never a mission service");
-check("BP checking is a weekly service where the resident picks the time", isWeeklyService(BP) && residentPicksTime(BP));
+check("BP checking is a weekly service whose time is assigned", isWeeklyService(BP) && !residentPicksTime(BP));
 check("immunization keeps its assigned time", isWeeklyService("immunization") && !residentPicksTime("immunization"));
 check("doctor services stay mission services", !residentPicksTime("general_checkup") && !isWeeklyService("consultation"));
 check("a mission may not list BP checking", /own schedule/.test(thrown(() => assertMissionService(BP))?.message ?? ""));

@@ -1,6 +1,6 @@
 "use strict";
 
-const { getCategory, residentPicksTime, isQueuedService } = require("../../config/consultationCategories");
+const { getCategory, isQueuedService } = require("../../config/consultationCategories");
 const AppError = require("../../utils/AppError");
 const { badRequest } = require("../../utils/AppError");
 const { ERROR_CODES, HTTP_STATUS } = require("../../utils/errorCodes");
@@ -88,7 +88,7 @@ const formatDayKey = (dayKey) =>
  * seen and signed off.
  */
 const isDateLockedService = (categoryKey) =>
-  isQueuedService(categoryKey) || Boolean(serviceWeekdaysOf(categoryKey) && !residentPicksTime(categoryKey));
+  isQueuedService(categoryKey) || Boolean(serviceWeekdaysOf(categoryKey) && !["bp_checking", "prenatal"].includes(categoryKey));
 
 /**
  * Completing a visit, and the medical record filed with it, opens at the start

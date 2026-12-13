@@ -8,6 +8,7 @@ const {
   listBookingOptions,
   listResidentAppointments,
 } = require("../../services/appointment/bookingService");
+const { bookingWindowOf } = require("../../services/bookingWindow/window");
 
 const CONFIRMED_MESSAGE = "Your appointment is confirmed.";
 const QUEUED_MESSAGE =
@@ -17,7 +18,7 @@ const SCHEDULED_MESSAGE = "Your appointment request has been scheduled from the 
 // A queued request answers with where it stands now: still waiting, or already
 // placed on a mission that had room. Never "confirmed" while it has no time.
 const messageFor = (scheduling, appointment) => {
-  if (scheduling !== "queue") return CONFIRMED_MESSAGE;
+  if (scheduling !== "queue") return appointment?.status === "pending" ? "Your service request is pending. View your appointments for the scheduling information staff must review." : CONFIRMED_MESSAGE;
   return appointment?.status === "pending" ? QUEUED_MESSAGE : SCHEDULED_MESSAGE;
 };
 
@@ -26,7 +27,7 @@ exports.getBookingOptions = asyncHandler(async (req, res) => {
   const options = await listBookingOptions(consultationType, { month, date });
   return res.json({
     success: true,
-    message: "Open appointment times loaded.",
+    message: "Appointment assignment information loaded.",
     ...options,
   });
 });
@@ -75,3 +76,5 @@ exports.getMyAppointments = asyncHandler(async (req, res) => {
     appointments,
   });
 });
+
+exports.getBookingWindow = asyncHandler(async (req, res) => res.json({ success: true, ...bookingWindowOf() }));

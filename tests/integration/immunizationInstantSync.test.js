@@ -38,6 +38,7 @@ const openVisits = (babyId) => Appointment.countDocuments({ immunizationBabyId: 
     const schedule = await ensureInitialSchedule();
     stop = startImmunizationInstantSync();
     await sleep(500);
+    await User.collection.insertOne({_id:new mongoose.Types.ObjectId(),fullname:'Synthetic available midwife',email:'scheduler-midwife@example.test',role:'midwife',status:'active'});
     const creator = new mongoose.Types.ObjectId();
     const born = addDays(todayManila(), -20);
 

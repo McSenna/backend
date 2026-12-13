@@ -211,6 +211,7 @@ section("Values are stored typed, not as the strings they arrived as");
     serviceDetails: {
       systolic: "110",
       diastolic: "70",
+      gestationalAgeWeeks: "24",
       fetalMovement: "active",
       nextCheckupDate: "2026-10-01",
     },

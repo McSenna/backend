@@ -56,7 +56,7 @@ const getResidentDashboard = asyncHandler(async (req, res) => {
       slotStart: { $ne: null, $gte: now },
     })
       .sort({ slotStart: 1 })
-      .select("consultationType status slotStart slotEnd assignedBy missionSchedule")
+      .select("consultationType status slotStart slotEnd assignedBy missionSchedule queueNumber")
       .populate("assignedBy", "fullname role")
       .lean(),
 

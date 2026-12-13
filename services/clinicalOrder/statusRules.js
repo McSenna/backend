@@ -18,12 +18,13 @@ const PRESCRIPTION_LABELS = Object.freeze({
   completed: "completed",
 });
 
+// Same three words the app shows (kape, 2026-12-12): Pending, Submitted, Cancelled.
 const LAB_LABELS = Object.freeze({
-  ordered: "ordered",
-  sample_collected: "sample collected",
-  processing: "processing",
-  result_available: "result available",
-  reviewed: "reviewed",
+  ordered: "pending",
+  sample_collected: "pending",
+  processing: "pending",
+  result_available: "submitted",
+  reviewed: "submitted",
   cancelled: "cancelled",
 });
 
