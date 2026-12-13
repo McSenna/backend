@@ -38,6 +38,7 @@ const automaticallyReschedule=async({appointment,residentId,actorRole,reason='',
    // A follow-up keeps being a dated visit: the next day with room, never the queue.
    await require('../followUp/change').moveFollowUp({row,after:old,session,now});
   }else{
+   if(row.source==='staff_booked')row.source=null;
    row.status='pending';row.slotStart=null;row.slotEnd=null;row.missionSchedule=null;row.scheduledProvider=null;
    row.schedulingNotBeforeOn=old?dayKeyOf(addDays(old,1)):dayKeyOf(now);
    row.schedulingIssue='Waiting for the next available consultation mission.';

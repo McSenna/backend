@@ -1,6 +1,6 @@
 "use strict";
 
-// This month and next, day by day, for one service line. No reasons, notes or birth dates.
+// Any month, day by day, for one service line. No reasons, notes or birth dates.
 
 const { createChecker, startHarness, createUser, finish } = require("./helpers/appointmentHarness");
 const h = require("./helpers/followUpHarness");
@@ -51,8 +51,17 @@ const run = async ({ request }, check) => {
   const thisMonth = h.keyOf(today).slice(0, 7);
   check("this month is readable", (await schedule(thisMonth)).status === 200);
   const later = h.keyOf(new Date(today.getFullYear(), today.getMonth() + 2, 1)).slice(0, 7);
-  check("further out is refused", (await schedule(later)).status === 400);
-  check("a bad month is refused", (await schedule("2027-13")).status === 400);
+  check("a month further out is readable", (await schedule(later)).status === 200);
+
+  const past = h.keyOf(new Date(today.getFullYear(), today.getMonth() - 2, 10));
+  await book(past, "09:00", { status: "completed" });
+  const before = await schedule(past.slice(0, 7));
+  const day = (before.body.days ?? []).find((row) => row.date === past);
+  check("a past month is readable with its completed visit", before.status === 200 && day?.total === 1 && day.items[0].status === "completed" && day.mission === null, JSON.stringify([before.status, before.body.days]));
+
+  for (const month of ["2027-13", "2027-1", "0000-00", ""]) {
+    check(`a bad month is refused: "${month}"`, (await schedule(month)).status === 400);
+  }
   check("residents cannot read it", (await schedule(nextMonth, resident)).status === 403);
 };
 

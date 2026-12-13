@@ -59,7 +59,7 @@ const AppointmentSchema = new mongoose.Schema(
     childDateOfBirth: { type: Date, default: null },
     // Set on immunization visits the system books from the baby's vaccine schedule.
     // Only these are ever moved, completed or cancelled by that sync.
-    source: { type: String, enum: ["auto_immunization", "auto_bp_follow_up", "auto_prenatal", "auto_referral", "doctor_follow_up", "walk_in", null], default: null },
+    source: { type: String, enum: ["auto_immunization", "auto_bp_follow_up", "auto_prenatal", "auto_referral", "doctor_follow_up", "walk_in", "staff_booked", null], default: null },
     // Set on BP checking visits booked by follow-up automation (services/bpFollowUp). `key` is
     // patient:record:week and unique, so a retried or concurrent run never books a week twice.
     // A system cancellation clears it so the week can be booked again; a resident's keeps it.

@@ -39,6 +39,7 @@ const VALID_ACTIONS = [
   "APPOINTMENT_FOLLOW_UP_CREATED",
   "APPOINTMENT_PRIORITY_CHANGED",
   "APPOINTMENT_WALK_IN_ADDED",
+  "APPOINTMENT_STAFF_BOOKED",
   "APPOINTMENT_HISTORY_EXPORTED",
   // One entry per step of an appointment text, written by the SMS worker (role "system").
   "SMS_QUEUED",

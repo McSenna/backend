@@ -105,4 +105,4 @@ const listRegularOptions = async (
   };
 };
 
-module.exports = { listRegularOptions, loadBookedOnDay };
+module.exports = { listRegularOptions, loadBookedOnDay, parseDateParam, parseMonthParam };

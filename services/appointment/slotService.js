@@ -4,7 +4,7 @@ const Appointment = require("../../models/Appointment");
 const MissionSchedule = require("../../models/MissionSchedule");
 const { addDays, startOfDay } = require("../immunization/weeklyCalendar");
 const { pushStatusHistory } = require("../../models/Appointment");
-const { validateDurationForCategory } = require("../../config/consultationCategories");
+const { CONSULTATION_CATEGORIES, isQueuedService, validateDurationForCategory } = require("../../config/consultationCategories");
 const {
   getMissionDayWindows,
   isIntervalInsideWindows,
@@ -19,6 +19,11 @@ const { withMissionSlotLock } = require("./slotLock");
 const { assertNotHoliday } = require("../holiday/holidayStore");
 const { assertUnchanged, STALE_MESSAGE } = require("./expectedState");
 
+const QUEUED_KEYS = Object.freeze(CONSULTATION_CATEGORIES.map(({ key }) => key).filter(isQueuedService));
+
+/** Visits staff set for a time that may have no mission yet. */
+const UNATTACHED_SOURCES = Object.freeze(["doctor_follow_up", "staff_booked"]);
+
 /**
  * Everything holding time on a mission: its own visits, and the follow-ups of its
  * day that have not joined it yet (a mission being created or edited, or one with
@@ -30,7 +35,7 @@ const loadBookedForMission = async (missionId, session = null, { attachedOnly = 
   const mission = attachedOnly ? null : await MissionSchedule.findById(missionId).select("date").session(session).lean();
   if (mission) {
     const day = startOfDay(new Date(mission.date));
-    holding.push({ source: "doctor_follow_up", missionSchedule: null, slotStart: { $gte: day, $lt: addDays(day, 1) } });
+    holding.push({ source: { $in: UNATTACHED_SOURCES }, consultationType: { $in: QUEUED_KEYS }, missionSchedule: null, slotStart: { $gte: day, $lt: addDays(day, 1) } });
   }
   return Appointment.find({ status: { $in: SLOT_OCCUPYING_STATUSES }, $or: holding })
     .select("slotStart slotEnd _id")
@@ -160,6 +165,8 @@ const validateAndAssignSlot = async ({
 };
 
 module.exports = {
+  QUEUED_KEYS,
+  UNATTACHED_SOURCES,
   loadBookedForMission,
   resolveDuration,
   missionDurationFor,

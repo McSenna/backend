@@ -5,7 +5,6 @@ const MissionSchedule = require("../../models/MissionSchedule");
 const { badRequest } = require("../../utils/AppError");
 const { ERROR_CODES } = require("../../utils/errorCodes");
 const { listOpenStarts } = require("../../utils/slotAvailability");
-const { calendarDayIn } = require("../../utils/businessCalendar");
 const { loadBookedForMission } = require("../appointment/slotService");
 const { bookingWindowOf, clock } = require("../bookingWindow/window");
 const { callMarkOf } = require("../queueCall/callOrder");
@@ -14,12 +13,12 @@ const { queueFilter } = require("../queueScope");
 
 const LISTED = ["confirmed", "rescheduled", "processing", "completed"];
 
-/** The first day of `month` and of the month after it; only this month and next are served. */
-const monthBounds = (month, now) => {
-  const [year, index] = calendarDayIn(now).split("-").map(Number);
-  const allowed = [0, 1].map((offset) => dayKeyOf(new Date(year, index - 1 + offset, 1)).slice(0, 7));
-  if (!allowed.includes(month)) {
-    throw badRequest("The schedule shows this month and next month only.", ERROR_CODES.VALIDATION_ERROR);
+const MONTH_KEY = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+/** The first day of `month` and of the month after it. */
+const monthBounds = (month) => {
+  if (!MONTH_KEY.test(month)) {
+    throw badRequest("Choose a month as YYYY-MM.", ERROR_CODES.VALIDATION_ERROR);
   }
   const [y, m] = month.split("-").map(Number);
   return { start: new Date(y, m - 1, 1), end: new Date(y, m, 1) };
@@ -52,7 +51,7 @@ const missionState = async (mission, keys, now) => {
 };
 
 const monthSchedule = async ({ month, categoryKeys, now = clock.now() }) => {
-  const { start, end } = monthBounds(String(month ?? ""), now);
+  const { start, end } = monthBounds(String(month ?? ""));
   const [rows, missions] = await Promise.all([
     Appointment.find({ ...queueFilter(categoryKeys), status: { $in: LISTED }, slotStart: { $gte: start, $lt: end } })
       .select("resident childName consultationType status slotStart queueNumber source callPriority callPriorityDay")

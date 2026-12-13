@@ -8,6 +8,7 @@ const appointmentController = require("../controllers/appointmentController");
 const medicalRecordController = require("../controllers/medicalRecordController");
 const intakeController = require("../controllers/provider/intakeController");
 const walkInController = require("../controllers/appointment/walkInController");
+const upcomingController = require("../controllers/appointment/upcomingController");
 const schedulingController = require("../controllers/appointment/schedulingController");
 const { redactIntakeForDoctors } = require("../middleware/intakeRedaction");
 
@@ -46,6 +47,10 @@ router.patch("/appointments/:id/cancel", auth, redactIntakeForDoctors, roleCheck
 // A clinical line adds someone who arrived without a booking.
 router.post("/appointments/walk-in", auth, roleCheck(CLINICAL_WRITE), walkInController.addWalkIn);
 router.post("/appointments/walk-in/residents", auth, roleCheck(CLINICAL_WRITE), walkInController.findWalkInResidents);
+
+// A clinical line books a registered resident for a later day.
+router.get("/appointments/upcoming/options", auth, roleCheck(CLINICAL_WRITE), upcomingController.upcomingOptions);
+router.post("/appointments/upcoming", auth, roleCheck(CLINICAL_WRITE), upcomingController.addUpcoming);
 
 // The clinical line that runs the visit moves a waiting patient up or back.
 router.patch("/appointments/:id/priority", auth, redactIntakeForDoctors, roleCheck(CLINICAL_WRITE), appointmentController.setAppointmentPriority);

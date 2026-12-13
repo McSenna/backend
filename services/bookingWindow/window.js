@@ -3,8 +3,8 @@
 const { OPENING_DAY } = require("../../config/bookingWindow");
 const { calendarDayIn } = require("../../utils/businessCalendar");
 
-// Follow-ups set by staff or the system keep their date whatever is open.
-const EXEMPT_SOURCES = new Set(["doctor_follow_up", "auto_referral"]);
+// Visits set by staff or the system keep their date whatever is open.
+const EXEMPT_SOURCES = new Set(["doctor_follow_up", "auto_referral", "staff_booked"]);
 
 // Test seam: the window depends on the date, and tests must not.
 const clock = { now: () => new Date() };

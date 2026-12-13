@@ -3,7 +3,7 @@
 const Appointment = require("../../models/Appointment");
 const { resolveDurationMinutes } = require("../../config/consultationCategories");
 const { getMissionDayWindows, isIntervalInsideWindows, hasConflict, listOpenStarts } = require("../../utils/slotAvailability");
-const { loadBookedForMission } = require("../appointment/slotService");
+const { QUEUED_KEYS, UNATTACHED_SOURCES, loadBookedForMission } = require("../appointment/slotService");
 const { withMissionSlotLock } = require("../appointment/slotLock");
 const { notice } = require("../automaticScheduling/notice");
 const { addDays, startOfDay } = require("../immunization/weeklyCalendar");
@@ -12,10 +12,13 @@ const { BOOKED_STATUSES } = require("../queueScope");
 const NOT_OFFERED = "The mission on this day does not offer this service. The follow-up keeps its time.";
 const NO_ROOM = "The mission on this day has no room. The follow-up keeps its time.";
 
-/** Takes follow-ups off a mission that is being changed or removed. Their date and time stay. */
+/** Doctor visits staff gave a date: follow-ups, and bookings made at the desk. */
+const STAFF_DATED = { source: { $in: UNATTACHED_SOURCES }, consultationType: { $in: QUEUED_KEYS } };
+
+/** Takes them off a mission that is being changed or removed. Their date and time stay. */
 const detachFollowUps = (missionId) =>
   Appointment.updateMany(
-    { missionSchedule: missionId, source: "doctor_follow_up", status: { $in: BOOKED_STATUSES } },
+    { missionSchedule: missionId, ...STAFF_DATED, status: { $in: BOOKED_STATUSES } },
     { $set: { missionSchedule: null, schedulingIssue: null } }
   );
 
@@ -26,7 +29,7 @@ const fits = ({ mission, booked, start, minutes, id }) =>
   !hasConflict(booked, start, endOf(start, minutes), id);
 
 /**
- * Settles one follow-up against the mission, under the mission's lock. With
+ * Settles one staff-dated visit against the mission, under the mission's lock. With
  * `mayMove` false only a follow-up that fits where it is gets adopted, so that
  * moving one never takes the time another could have kept.
  */
@@ -65,14 +68,14 @@ const settle = (mission, id, { mayMove, now }) =>
   });
 
 /**
- * Brings the day's follow-ups onto a new or edited mission before anyone else is
+ * Brings the day's staff-dated visits onto a new or edited mission before anyone else is
  * placed on it, so their times are taken first. Never cancels one.
  */
 const syncFollowUpsForMission = async (mission, { now = new Date() } = {}) => {
   await detachFollowUps(mission._id);
   const day = startOfDay(new Date(mission.date));
   const rows = await Appointment.find({
-    source: "doctor_follow_up",
+    ...STAFF_DATED,
     status: { $in: BOOKED_STATUSES },
     missionSchedule: null,
     slotStart: { $gte: day, $lt: addDays(day, 1) },
