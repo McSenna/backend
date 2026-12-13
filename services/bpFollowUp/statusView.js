@@ -16,7 +16,7 @@ const MAX_PAGE = 10000;
 const FILTERS = Object.freeze({
   all: null,
   active: ["scheduled", "covered"],
-  attention: ["no_open_slot", "no_account", "unclassifiable", "failed", "resident_cancelled"],
+  attention: ["has_open_appointment", "no_open_slot", "no_account", "unclassifiable", "failed", "resident_cancelled"],
   stopped: ["normal", "reading_too_old", "no_reading"],
 });
 

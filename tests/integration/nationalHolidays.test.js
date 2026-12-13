@@ -77,7 +77,8 @@ const run = async ({ request }, check) => {
   const hide = await request(`/holidays/${wrong._id}`, { method: "DELETE", token: kape.token });
   check("the designated admin hides it", hide.status === 200 && hide.body.hidden === true, `${hide.status} ${hide.body.message}`);
   check("it is hidden, not deleted", (await Holiday.findById(wrong._id).lean())?.hidden === true);
-  check("the hidden day books again", (await book(resident, bp(WED, "10:00"))).status === 201);
+  const third = await createUser("resident");
+  check("the hidden day books again", (await book(third, bp(WED, "10:00"))).status === 201);
   check("residents no longer see it", !(await list(resident)).body.holidays.some((row) => row._id === String(wrong._id)));
   check("other staff no longer see it", !(await list(doctor)).body.holidays.some((row) => row._id === String(wrong._id)) && !(await list(admin)).body.holidays.some((row) => row._id === String(wrong._id)));
   const staffList = (await list(kape)).body.holidays;
@@ -92,7 +93,8 @@ const run = async ({ request }, check) => {
   console.log("\nShowing it again");
   const restore = await request(`/holidays/${wrong._id}/restore`, { method: "POST", token: kape.token });
   check("the designated admin shows it again and hears what is booked there", restore.status === 200 && restore.body.holiday.hidden === false && restore.body.existing.appointments === 2, JSON.stringify(restore.body.existing));
-  check("it blocks booking again", (await book(resident, bp(WED, "11:00"))).body.code === "HOLIDAY_CLOSED");
+  const fourth = await createUser("resident");
+  check("it blocks booking again", (await book(fourth, bp(WED, "11:00"))).body.code === "HOLIDAY_CLOSED");
   const manual = await Holiday.findOne({ source: { $ne: "national" } }).lean();
   const restoreManual = await request(`/holidays/${manual._id}/restore`, { method: "POST", token: kape.token });
   check("a staff holiday has nothing to restore", restoreManual.status === 409);

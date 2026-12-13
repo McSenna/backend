@@ -9,6 +9,7 @@ const Appointment = require("../../models/Appointment");
 const Settings = require("../../models/BpFollowUpSettings");
 const { SETTINGS_ID } = require("../../config/bpFollowUp");
 const { withBookingDayLock } = require("../appointment/dayLock");
+const { lockAndFindOpenAppointment } = require("../appointment/openAppointment");
 const { todayManila } = require("../immunization/calendar");
 const { decideFollowUp, followUpKey, periodFor } = require("./followUpPlan");
 const { loadAccount, latestReading, upcomingVisits } = require("./patientReadings");
@@ -38,6 +39,10 @@ const carryOut = async ({ decision, account, now, session }) => {
     return decision;
   }
   if (!decision.book) return decision;
+  // One open appointment per patient, any service: a later run books once it is closed.
+  if (await lockAndFindOpenAppointment(account._id, session)) {
+    return { ...decision, state: "has_open_appointment", followUpOn: decision.book.targetOn };
+  }
   const start = await findFollowUpSlot({ fromOn: decision.book.targetOn, lastOn: decision.book.lastOn, now, session });
   if (!start) return { ...decision, state: "no_open_slot", followUpOn: decision.book.targetOn };
   const row = await createFollowUp({ account, start, book: decision.book, decision, now, session });

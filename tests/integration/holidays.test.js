@@ -144,7 +144,8 @@ const run = async ({ request }, check) => {
   check("a doctor cannot remove a holiday", doctorDelete.status === 403);
   const removed = await request(`/holidays/${holidayId}`, { method: "DELETE", token: kape.token });
   check("the designated admin removes it", removed.status === 200 && (await Holiday.countDocuments({ _id: holidayId })) === 0);
-  check("Monday books again", (await book(bea, bp(MON, "08:00"))).status === 201);
+  const dee = await createUser("resident");
+  check("Monday books again", (await book(dee, bp(MON, "08:00"))).status === 201);
   const gone = await request(`/holidays/${holidayId}`, { method: "DELETE", token: kape.token });
   check("removing it twice says it no longer exists", gone.status === 404 && gone.body.code === "HOLIDAY_NOT_FOUND");
 };

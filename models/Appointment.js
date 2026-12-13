@@ -121,6 +121,10 @@ const QUEUE_ACTIVE_STATUSES = Object.freeze(["confirmed", "rescheduled", "proces
 
 const COMPLETABLE_STATUSES = Object.freeze(["confirmed", "rescheduled", "processing"]);
 
+// Not finished yet. A resident may hold one such appointment at a time
+// (services/appointment/openAppointment.js); completed, cancelled and declined are closed.
+const OPEN_STATUSES = Object.freeze(["pending", "confirmed", "rescheduled", "processing"]);
+
 function pushStatusHistory(appointment, status, changedBy = null, note = "") {
   const history = appointment.statusHistory || [];
   const last = history[history.length - 1];
@@ -160,4 +164,5 @@ const Appointment = mongoose.model("Appointment", AppointmentSchema, "appointmen
 module.exports = Appointment;
 module.exports.QUEUE_ACTIVE_STATUSES = QUEUE_ACTIVE_STATUSES;
 module.exports.COMPLETABLE_STATUSES = COMPLETABLE_STATUSES;
+module.exports.OPEN_STATUSES = OPEN_STATUSES;
 module.exports.pushStatusHistory = pushStatusHistory;

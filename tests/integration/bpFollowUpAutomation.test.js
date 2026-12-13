@@ -166,14 +166,28 @@ const run = async () => {
   assert.equal((await autoVisits(bea)).length, 0, "not rebooked the same week");
   assert.equal((await stateOf(bea)).state, "resident_cancelled");
 
-  // 8. Weekly: the day after a missed week, week 2 is booked.
+  // 8. Weekly: a missed week stays open and holds the next one until it is closed.
   const dee = await account("resident", { masterResidentId: "BPAUTO-DEE" });
   await encoded("BPAUTO-DEE", addDays(today, -3), 160, 80);
   await runForAccount(dee._id);
   const [week1] = await autoVisits(dee);
-  await runForAccount(dee._id, { now: new Date(`${addDays(todayManila(week1.slotStart), 1)}T07:00:00+08:00`) });
+  const nextWeek = { now: new Date(`${addDays(todayManila(week1.slotStart), 1)}T07:00:00+08:00`) };
+  assert.equal((await runForAccount(dee._id, nextWeek)).state, "has_open_appointment");
+  assert.equal((await autoVisits(dee)).length, 1, "no second open appointment");
+  await Appointment.updateOne({ _id: week1._id }, { $set: { status: "completed" } });
+  await runForAccount(dee._id, nextWeek);
   const series = await Appointment.find({ resident: dee._id, source: "auto_bp_follow_up" }).sort({ slotStart: 1 }).lean();
   assert.deepEqual(series.map((row) => row.bpFollowUp.period), [1, 2], "one visit per week, never an open-ended series");
+
+  // A request for any other service counts too; cancelling it lets the follow-up book.
+  const kim = await account("resident", { masterResidentId: "BPAUTO-KIM" });
+  await encoded("BPAUTO-KIM", addDays(today, -2), 170, 100);
+  const queuedCheckup = await Appointment.create({ resident: kim._id, consultationType: "general_checkup", status: "pending", ageTier: 6, prioritySortKey: 6 });
+  assert.equal((await runForAccount(kim._id)).state, "has_open_appointment");
+  assert.equal((await autoVisits(kim)).length, 0);
+  assert.equal((await stateOf(kim)).state, "has_open_appointment", "listed for the administrator");
+  await Appointment.updateOne({ _id: queuedCheckup._id }, { $set: { status: "cancelled" } });
+  assert.equal((await runForAccount(kim._id)).state, "scheduled");
 
   // 9. Thresholds decide: widened normal cancels, restored books again.
   const wide = JSON.parse(JSON.stringify(TEST_THRESHOLDS));

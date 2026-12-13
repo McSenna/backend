@@ -31,6 +31,7 @@ const RESULTS = Object.freeze(["low", "normal", "high", "low_and_high", "unclass
 const STATES = Object.freeze([
   "scheduled",
   "covered",
+  "has_open_appointment",
   "resident_cancelled",
   "no_open_slot",
   "no_account",
@@ -43,7 +44,7 @@ const STATES = Object.freeze([
 ]);
 
 // Kept on the panel even when nothing is booked: someone may need to look.
-const ATTENTION_STATES = Object.freeze(["no_open_slot", "no_account", "unclassifiable", "failed", "resident_cancelled"]);
+const ATTENTION_STATES = Object.freeze(["has_open_appointment", "no_open_slot", "no_account", "unclassifiable", "failed", "resident_cancelled"]);
 
 module.exports = {
   SERVICE,

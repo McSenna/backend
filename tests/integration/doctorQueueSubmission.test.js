@@ -102,11 +102,11 @@ const run = async ({ request }, check) => {
   await submit(cara, retryBody);
   check("a retry after a lost notice sends it once more, and only once", (await noticesFor(cara)).length === 1);
 
-  console.log("\nOne doctor request waits per resident");
+  console.log("\nOne open appointment per resident");
   const secondRequest = await submit(alice, ask("consultation"));
   check(
     "a second doctor request while one waits is refused, naming the waiting one",
-    secondRequest.status === 409 && secondRequest.body.code === "DUPLICATE_BOOKING" && /general checkup request waiting in the queue/.test(secondRequest.body.message),
+    secondRequest.status === 409 && secondRequest.body.code === "DUPLICATE_BOOKING" && /General Checkup request waiting for a date and time/.test(secondRequest.body.message),
     `${secondRequest.status} ${secondRequest.body.message}`
   );
   const sameService = await submit(alice, ask("general_checkup"));
@@ -129,15 +129,17 @@ const run = async ({ request }, check) => {
   await Appointment.deleteMany({ resident: bea.user._id });
   await Notification.deleteMany({ recipient: bea.user._id });
 
-  // Saved directly: only the doctor queue counts, and only while it waits.
+  // Saved directly: any service counts, and having a time does not close an appointment.
   const otherService = await Appointment.create({ resident: bea.user._id, consultationType: "bp_checking", description: "BP", status: "pending", ageTier: 6, prioritySortKey: 6 });
   const besideOther = await submit(bea, ask("consultation"));
-  check("a waiting BP visit does not block a doctor request", besideOther.status === 201, `${besideOther.status} ${besideOther.body.message}`);
-  await Appointment.updateOne({ _id: besideOther.body.appointment?._id }, { $set: { status: "confirmed" } });
+  check("a waiting BP visit blocks a doctor request", besideOther.status === 409 && besideOther.body.code === "DUPLICATE_BOOKING", `${besideOther.status} ${besideOther.body.message}`);
+  await Appointment.updateOne({ _id: otherService._id }, { $set: { status: "confirmed" } });
   const afterPlaced = await submit(bea, ask("general_checkup"));
-  check("a request that already has its time no longer blocks a new one", afterPlaced.status === 201, `${afterPlaced.status} ${afterPlaced.body.message}`);
-  await Appointment.deleteMany({ resident: bea.user._id, _id: { $ne: otherService._id } });
-  await Appointment.deleteOne({ _id: otherService._id });
+  check("an appointment that has its time still blocks", afterPlaced.status === 409, `${afterPlaced.status} ${afterPlaced.body.message}`);
+  await Appointment.updateOne({ _id: otherService._id }, { $set: { status: "completed" } });
+  const afterDone = await submit(bea, ask("general_checkup"));
+  check("once it is completed the resident can request again", afterDone.status === 201, `${afterDone.status} ${afterDone.body.message}`);
+  await Appointment.deleteMany({ resident: bea.user._id });
   await Notification.deleteMany({ recipient: bea.user._id });
 
   console.log("\nRefused requests leave nothing behind");

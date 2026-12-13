@@ -4,7 +4,7 @@ const Appointment = require("../../models/Appointment");
 const { computeAgeYears, ageToTier } = require("../../utils/priorityQueue");
 const { conflict } = require("../../utils/AppError");
 const { ERROR_CODES } = require("../../utils/errorCodes");
-const { assertNoSameDayBooking } = require("../appointment/bookingCommit");
+const { assertNoOpenAppointment } = require("../appointment/openAppointment");
 const { findEarlierBooking } = require("../appointment/bookingReplay");
 const { withBookingDayLock } = require("../appointment/dayLock");
 const { assertNotHoliday } = require("../holiday/holidayStore");
@@ -47,8 +47,8 @@ const commitRegularBooking = ({ request, resident, requestKey, now }) =>
     if (replay) return { appointment: replay, replayed: true };
 
     const { categoryKey, dayStart, slotStartDate } = request;
+    await assertNoOpenAppointment({ residentId: resident._id, session });
     await assertNotHoliday(dayStart, session);
-    await assertNoSameDayBooking({ residentId: resident._id, categoryKey, slotStartDate, session });
     await assertStillOpen({ categoryKey, dayStart, start: slotStartDate, session });
 
     const ageYears = computeAgeYears(resident.dateOfBirth);

@@ -105,6 +105,8 @@ const run = async (baseUrl, check) => {
   // The dashboard health summary: admins hear "reload" for allergy answers, and nothing else travels.
   const answer = (value) => ({ answer: value, details: "" });
   const summaryEvent = waitFor(sockets.admin, "healthSummary:resync");
+  const reviewEvent = waitFor(sockets.doctor, "preConsultation:resync");
+  const reviewSilence = [sockets.midwife, sockets.admin, sockets.residentA].map((socket) => expectSilence(socket, "preConsultation:resync"));
   const form = await PreConsultation.create({
     resident: residentA.user._id, medicalHistory: answer("no"), currentMedications: answer("no"),
     allergies: { answer: "yes", details: "Test allergy detail" }, completedAt: new Date(),
@@ -113,6 +115,9 @@ const run = async (baseUrl, check) => {
   check("admins are told to reload the health summary", summaryPayload !== null && Object.keys(summaryPayload).length === 0, JSON.stringify(summaryPayload));
   check("staff who are not admins hear nothing", await expectSilence(sockets.doctor, "healthSummary:resync"));
   check("the resident hears nothing", await expectSilence(sockets.residentA, "healthSummary:resync"));
+  const reviewPayload = await reviewEvent;
+  check("doctors are told to reload the pre-consultations, and nothing travels", reviewPayload !== null && Object.keys(reviewPayload).length === 0, JSON.stringify(reviewPayload));
+  check("nobody else hears about a pre-consultation", (await Promise.all(reviewSilence)).every(Boolean));
   const quiet = expectSilence(sockets.admin, "healthSummary:resync");
   await PreConsultation.updateOne({ _id: form._id }, { $set: { medicalHistory: answer("yes") } });
   check("an answer the summary does not count sends nothing", await quiet);

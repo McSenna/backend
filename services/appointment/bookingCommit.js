@@ -10,9 +10,9 @@ const { ERROR_CODES } = require("../../utils/errorCodes");
 const formatWhen = (date) =>
   `${date.toLocaleDateString("en-PH", { month: "short", day: "numeric" })} at ${date.toLocaleTimeString("en-PH", { hour: "numeric", minute: "2-digit" })}`;
 
-// A resident books for themself, so a second visit for the same service on the
-// same day is almost always an accidental repeat from a fresh form.
-// A reschedule passes its own appointment as `excludeAppointmentId`.
+// Stops a reschedule from putting two visits of one service on the same day
+// (older accounts can still hold more than one open appointment). The moved
+// appointment is passed as `excludeAppointmentId`.
 const assertNoSameDayBooking = async ({ residentId, categoryKey, slotStartDate, session, excludeAppointmentId = null }) => {
   const { start, end } = todayBounds(slotStartDate);
   const existing = await Appointment.findOne({

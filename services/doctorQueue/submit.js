@@ -5,7 +5,7 @@ const { priorityOf } = require("../../utils/priorityQueue");
 const { withBookingDayLock } = require("../appointment/dayLock");
 const { findEarlierBooking } = require("../appointment/bookingReplay");
 const { resolvePreferredProvider } = require("../appointment/providerService");
-const { assertNoWaitingRequest, residentQueueLockKey } = require("./waitingGuard");
+const { assertNoOpenAppointment, residentBookingLockKey } = require("../appointment/openAppointment");
 
 const QUEUED_NOTE = "Requested by resident, waiting in the queue for a doctor's schedule";
 
@@ -13,20 +13,20 @@ const QUEUED_NOTE = "Requested by resident, waiting in the queue for a doctor's 
  * Saves the request as pending with no mission, date or time. It is the
  * submission timestamp (`createdAt`) that orders it within its age group.
  *
- * Every queued request of one resident runs under the same lock, so of two
- * sends that race, the second sees the first and is refused (one waiting
- * request per resident). A retry of the first, with its request key, is
- * answered with that request instead; the unique (resident, bookingRequestKey)
- * index stays as the last line of defence.
+ * Every booking of one resident takes the same lock, so of two sends that
+ * race, the second sees the first and is refused (one open appointment per
+ * resident). A retry of the first, with its request key, is answered with that
+ * request instead; the unique (resident, bookingRequestKey) index stays as the
+ * last line of defence.
  */
 const commitQueuedRequest = async ({ request, resident, requestKey, now }) => {
   const providerId = await resolvePreferredProvider(request.preferredProvider, request.categoryKey);
   const { ageYears, group } = priorityOf(resident.dateOfBirth, now);
 
-  return withBookingDayLock(residentQueueLockKey(resident._id), async (session) => {
+  return withBookingDayLock(residentBookingLockKey(resident._id), async (session) => {
     const earlier = await findEarlierBooking(resident._id, requestKey, session)?.lean();
     if (earlier) return { appointment: earlier, replayed: true, providerId };
-    await assertNoWaitingRequest({ residentId: resident._id, session });
+    await assertNoOpenAppointment({ residentId: resident._id, session });
 
     const [appointment] = await Appointment.create(
       [

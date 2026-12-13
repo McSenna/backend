@@ -30,6 +30,7 @@ const RESOURCES = Object.freeze([
   "immunizationSettings",
   "appointmentAutomation",
   "healthSummary",
+  "preConsultation",
 ]);
 
 // created/updated carry the full record, deleted carries { id }. "resync" has

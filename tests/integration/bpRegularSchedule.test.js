@@ -102,7 +102,7 @@ const run = async ({ request }, check) => {
   const taken = await book(cara, bp(MON, "09:00"));
   check("a taken slot is refused with a clear message", taken.status === 409 && taken.body.code === "SLOT_UNAVAILABLE" && /just booked/.test(taken.body.message), `${taken.status} ${taken.body.message}`);
   const twice = await book(alice, bp(MON, "14:00"));
-  check("a second BP visit the same day is refused", twice.status === 409 && twice.body.code === "DUPLICATE_BOOKING");
+  check("a second booking while one is open is refused", twice.status === 409 && twice.body.code === "DUPLICATE_BOOKING");
   const replayBody = bp(TUE, "10:00");
   const replayA = await book(cara, replayBody);
   const replayB = await book(cara, replayBody);
@@ -115,7 +115,10 @@ const run = async ({ request }, check) => {
   check("every other racer is told it was taken", results.filter((res) => res.status === 409 && res.body.code === "SLOT_UNAVAILABLE").length === racers.length - 1);
   check("only one appointment holds that slot", (await Appointment.countDocuments({ consultationType: "bp_checking", slotStart: localAt(TUE, "11:00"), status: "confirmed" })) === 1);
   const spreadTimes = ["08:00", "09:00", "10:00", "11:00", "13:00"];
-  const spread = await withSlowInserts(() => Promise.all(racers.map((who, i) => book(who, bp(THU, spreadTimes[i])))));
+  // New residents: one of the racers above now holds an appointment and may not book again.
+  const spreaders = [];
+  for (let i = 0; i < spreadTimes.length; i += 1) spreaders.push(await createUser("resident"));
+  const spread = await withSlowInserts(() => Promise.all(spreaders.map((who, i) => book(who, bp(THU, spreadTimes[i])))));
   check("racers on different slots all succeed", spread.every((res) => res.status === 201), spread.map((res) => res.status).join());
 
   console.log("\nCancelling frees the slot; immunization never collides");
