@@ -1,8 +1,9 @@
 "use strict";
 
-// The initial pre-consultation, end to end: only a resident who signs up after
-// the feature is asked; saving answers ends the reminder for good; staff and
-// older accounts are never asked and cannot write. Every person is invented.
+// The initial pre-consultation, end to end: a resident is asked after signing up,
+// and an older account is asked while it has no medical record of its own; saving
+// answers ends the reminder for good; staff are never asked and cannot write.
+// Every person is invented.
 
 process.env.EMAIL_PROVIDER = "mock";
 const assert = require("node:assert/strict");
@@ -10,6 +11,7 @@ const h = require("./helpers/masterListHarness");
 const User = require("../../models/User");
 const PreConsultation = require("../../models/PreConsultation");
 const SystemLog = require("../../models/SystemLog");
+const MedicalRecord = require("../../models/MedicalRecord");
 const { initializeResidentWebAccess } = require("../../services/residentWebAccess");
 const { clearLoginAttempts } = require("../../middleware/rateLimiter");
 
@@ -91,11 +93,38 @@ const run = async () => {
   assert.ok(logs.every((log) => String(log.userId) === String(signup.user._id)));
   assert.ok(!JSON.stringify(logs).match(/Synthetic (condition|allergen)|Nobody/), "logs hold no health details or name");
 
-  // An account from before the feature is never asked, even with no field at all.
-  const older = await User.create(person("older-resident", "resident", { status: "approved" }));
+  // An account from before the feature is asked while it has no medical record.
+  const older = await User.create(person("older-resident", "resident", { status: "approved", masterResidentId: "MR-OLDER" }));
   await User.collection.updateOne({ _id: older._id }, { $unset: { preConsultationStatus: "" } });
   const olderToken = await login(older.email);
-  assert.deepEqual((await dashboard(olderToken)).body.dashboard.preConsultation, { due: false }, "existing residents are not prompted");
+  const olderDue = async () => (await dashboard(olderToken)).body.dashboard.preConsultation.due;
+  const visit = async (fields) =>
+    (await MedicalRecord.collection.insertOne({ serviceType: "bp_checking", completedAt: new Date(), deletedAt: null, ...fields })).insertedId;
+  assert.equal(await olderDue(), true, "an older resident with no record is prompted");
+
+  // A baby's program record and a deleted record are not the resident's history.
+  await visit({ masterResidentId: "MR-OLDER", immunizationBabyId: older._id, serviceType: "immunization" });
+  await visit({ resident: older._id, deletedAt: new Date() });
+  assert.equal(await olderDue(), true, "baby and deleted records do not end the reminder");
+
+  // A record under their master list identity counts, and so does their own visit.
+  const encoded = await visit({ masterResidentId: "MR-OLDER", source: "historical_masterlist" });
+  assert.equal(await olderDue(), false, "a linked historical record ends the reminder");
+  await MedicalRecord.collection.deleteOne({ _id: encoded });
+  await visit({ resident: older._id });
+  assert.equal(await olderDue(), false, "their own visit record ends the reminder");
+
+  // A new sign-up who has not answered stays due even with a record.
+  await visit({ resident: signup.user._id });
+  await User.updateOne({ _id: signup.user._id }, { $set: { preConsultationStatus: "required" } });
+  assert.deepEqual((await dashboard(second)).body.dashboard.preConsultation, { due: true }, "sign-up still asks");
+  await User.updateOne({ _id: signup.user._id }, { $set: { preConsultationStatus: "completed" } });
+
+  // Answering ends it for an older account too.
+  const answering = await User.create(person("answering-resident", "resident", { status: "approved" }));
+  const answeringToken = await login(answering.email);
+  assert.equal((await save(answeringToken, ANSWERS)).status, 200);
+  assert.deepEqual((await dashboard(answeringToken)).body.dashboard.preConsultation, { due: false }, "an answered form is not asked again");
 
   // Staff are never asked and cannot write a resident's form.
   for (const role of ["admin", "doctor", "midwife", "bhw"]) {
@@ -107,7 +136,7 @@ const run = async () => {
   }
 
   assert.equal((await h.request("/resident/pre-consultation", { method: "PUT", headers: h.MOBILE, body: ANSWERS })).status, 401, "signed-out requests are refused");
-  assert.equal(await PreConsultation.countDocuments(), 1, "no other record was written");
+  assert.equal(await PreConsultation.countDocuments(), 2, "no other record was written");
 
   console.log("Pre-consultation integration assertions passed");
 };

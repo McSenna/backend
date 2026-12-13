@@ -100,7 +100,7 @@ const accountFields = {
   },
   // Whether the resident still owes the initial pre-consultation form. Only
   // sign-up writes "required" (config/preConsultation.js); the empty default
-  // is what every older account reads as, so none of them is ever reminded.
+  // reads as due only while the account has no medical record.
   preConsultationStatus: {
     type: String,
     enum: Object.values(PRE_CONSULTATION_STATUS),
