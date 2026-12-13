@@ -23,9 +23,9 @@ const SUMMARY_FACETS = {
  * Every service's figures for the chosen dates. The service filter is left out
  * on purpose, so the overview always compares all of them.
  */
-const loadServiceFigures = async ({ from, to }) => {
+const loadServiceFigures = async ({ from, to, outcomes }) => {
   const groups = await Appointment.aggregate([
-    ...historyPipeline({ from, to, category: "" }),
+    ...historyPipeline({ from, to, category: "", outcomes }),
     { $group: { _id: "$consultationType", total: { $sum: 1 }, completed: countWhere(["completed"]), cancelled: countWhere(CANCELLED) } },
   ]);
   return groups
@@ -98,12 +98,12 @@ const pageFacet = (page, limit) => ({
  * its whole-day count and staff in charge, even when the page shows only part
  * of that day's appointments.
  */
-const loadHistoryPage = async ({ from, to, category, page, limit }) => {
-  const base = historyPipeline({ from, to, category });
+const loadHistoryPage = async ({ from, to, category, outcomes, page, limit }) => {
+  const base = historyPipeline({ from, to, category, outcomes });
   // The service figures ignore the service filter, so they are their own query, run alongside.
   const [[facet], services] = await Promise.all([
     Appointment.aggregate([...base, pageFacet(page, limit)]),
-    loadServiceFigures({ from, to }),
+    loadServiceFigures({ from, to, outcomes }),
   ]);
 
   const summary = summaryOf(facet);

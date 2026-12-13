@@ -107,6 +107,26 @@ const run = async ({ request }, check) => {
   check("nothing in range is an empty page, not an error", empty.status === 200 && empty.body.appointments.length === 0 && empty.body.summary.total === 0);
   check("a malformed date is refused (400)", (await get(admin, "?from=26-11-2026")).status === 400);
   check("an unknown service is refused (400)", (await get(admin, "?category=surgery")).status === 400);
+  const ended = await get(admin, "?outcomes=completed,cancelled,no_show&from=2026-11-24&to=2026-11-26");
+  const endedStatuses = ended.body.appointments.map((row) => row.status).sort();
+  check("outcomes keep completed, cancelled and past booked visits, not the queue", JSON.stringify(endedStatuses) === JSON.stringify(["cancelled", "completed", "completed", "confirmed"]), JSON.stringify(endedStatuses));
+  const noShows = await get(admin, "?outcomes=no_show");
+  check("a no-show is a booked visit whose day has passed", noShows.body.appointments.length === 2 && noShows.body.appointments.every((row) => row.status === "confirmed"), JSON.stringify(noShows.body.appointments.map((row) => row.day)));
+  const completedOnly = await get(admin, "?outcomes=completed&from=2026-11-24&to=2026-11-24");
+  check("an outcome narrows the day's whole count too", completedOnly.body.days[0]?.count === 1 && completedOnly.body.appointments.length === 1);
+  check("an unknown outcome is refused (400)", (await get(admin, "?outcomes=completed,processing")).status === 400);
+  const extra = (fields) => ({ _id: new mongoose.Types.ObjectId(), resident: resident.user._id, ageTier: 3, prioritySortKey: 3, statusHistory: [], createdAt: localAt("2026-11-25", "08:00"), updatedAt: localAt("2026-11-25", "08:00"), ...fields });
+  await Appointment.collection.insertMany([
+    // Being seen right now: no list from a dashboard bar shows it.
+    extra({ consultationType: "consultation", status: "processing", slotStart: localAt("2026-11-24", "11:00") }),
+    // Booked with no time yet: filed under the day it was made, and upcoming, never a no-show.
+    extra({ consultationType: "general_checkup", status: "confirmed" }),
+  ]);
+  const notUnderWay = await get(admin, "?outcomes=completed,cancelled,no_show,upcoming,waiting&from=2026-11-24&to=2026-11-26");
+  const notUnderWayStatuses = notUnderWay.body.appointments.map((row) => row.status).sort();
+  check("every outcome but under way keeps the queue and leaves out the visit being seen", JSON.stringify(notUnderWayStatuses) === JSON.stringify(["cancelled", "completed", "completed", "confirmed", "confirmed", "pending"]), JSON.stringify(notUnderWayStatuses));
+  const upcoming = await get(admin, "?outcomes=upcoming");
+  check("a booked visit with no time yet is upcoming, never a no-show", upcoming.body.appointments.length === 1 && upcoming.body.appointments[0].service === "general_checkup" && upcoming.body.appointments[0].day === "2026-11-25", JSON.stringify(upcoming.body.appointments.map((row) => row.day)));
 
   console.log("\nExport");
   const exported = await get(admin, "?category=bp_checking", `${PATH}/export`);

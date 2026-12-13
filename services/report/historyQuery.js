@@ -31,6 +31,23 @@ const readCategory = (value) => {
   return raw;
 };
 
+const OUTCOMES = ["completed", "cancelled", "no_show", "upcoming", "waiting"];
+
+/**
+ * "completed,cancelled,no_show": only appointments in one of these states.
+ * Empty is every appointment. A visit under way ("processing") has no outcome
+ * here, so a dashboard bar's list never shows one (kape, 2026-12-14).
+ */
+const readOutcomes = (value) => {
+  const raw = String(value ?? "").trim();
+  if (!raw) return [];
+  const outcomes = [...new Set(raw.split(",").map((item) => item.trim()).filter(Boolean))];
+  if (outcomes.some((outcome) => !OUTCOMES.includes(outcome))) {
+    throw badRequest("Outcome must be completed, cancelled, no_show, upcoming or waiting.");
+  }
+  return outcomes;
+};
+
 const readWhole = (value, fallback) => {
   const raw = String(value ?? "").trim();
   return /^\d+$/.test(raw) && Number(raw) >= 1 ? Math.min(Number(raw), 100000) : fallback;
@@ -50,6 +67,7 @@ const readHistoryQuery = (query = {}) => {
     from,
     to,
     category: readCategory(query.category),
+    outcomes: readOutcomes(query.outcomes),
     page: readWhole(query.page, 1),
     limit: PAGE_SIZES.includes(limit) ? limit : PAGE_SIZES[0],
   };
@@ -69,8 +87,30 @@ const REPORT_AT = {
   ],
 };
 
+/**
+ * One outcome as a match on the history's `day`. No status says "no show": a
+ * confirmed or rescheduled visit with a time whose Manila day has passed is
+ * one, the same rule as the dashboard's report (utils/noShow.ts in the app).
+ * Every other booked visit is upcoming; a pending request is waiting.
+ */
+const outcomeMatch = (outcome, today) =>
+  ({
+    completed: { status: "completed" },
+    cancelled: { status: { $in: ["cancelled", "declined"] } },
+    no_show: {
+      status: { $in: ["confirmed", "rescheduled"] },
+      day: { $lt: today },
+      $or: [{ slotStart: { $ne: null } }, { "mission.date": { $ne: null } }],
+    },
+    upcoming: {
+      status: { $in: ["confirmed", "rescheduled"] },
+      $or: [{ day: { $gte: today } }, { slotStart: null, "mission.date": null }],
+    },
+    waiting: { status: "pending" },
+  })[outcome];
+
 /** Matching appointments with `mission`, `reportAt` and `day` added, before any sort or page. */
-const historyPipeline = ({ from, to, category }) => {
+const historyPipeline = ({ from, to, category, outcomes = [] }) => {
   const dayRange = {};
   if (from) dayRange.$gte = from;
   if (to) dayRange.$lte = to;
@@ -82,6 +122,7 @@ const historyPipeline = ({ from, to, category }) => {
     { $addFields: { reportAt: REPORT_AT } },
     { $addFields: { day: { $dateToString: { format: "%Y-%m-%d", date: "$reportAt", timezone: TIMEZONE } } } },
     ...(from || to ? [{ $match: { day: dayRange } }] : []),
+    ...(outcomes.length ? [{ $match: { $or: outcomes.map((outcome) => outcomeMatch(outcome, manilaToday())) } }] : []),
   ];
 };
 
