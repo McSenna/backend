@@ -3,6 +3,7 @@ const Appointment = require('../../models/Appointment');
 const { priorityOf } = require('../../utils/priorityQueue');
 const { placeWeekly } = require('./placement');
 const { notice } = require('./notice');
+const { lockAndFindOpenAppointment } = require('../appointment/openAppointment');
 const ACTIVE = ['pending','confirmed','rescheduled','processing'];
 const cancelEpisodeNext = async (episode, reason, {session,now,actorId,categoryKey=null}) => {
   for (const row of await Appointment.find({careEpisode:episode._id,...(categoryKey?{consultationType:categoryKey}:{}),status:{$in:['pending','confirmed','rescheduled']},source:{$in:['auto_bp_follow_up','auto_prenatal','auto_referral']}}).session(session)) {
@@ -54,6 +55,8 @@ const ensureEpisodeNext = async (episode, {session,now,user}) => {
     }
     return null;
   }
+  // One unfinished appointment per resident: a later sweep books this once the other is closed.
+  if (await lockAndFindOpenAppointment(episode.resident, session)) return null;
   const {ageYears,group}=priorityOf(user.dateOfBirth,now);
   const [row]=await Appointment.create([{
     resident:episode.resident, consultationType:category,careEpisode:episode._id,sourceEncounter:episode.latestEncounter,

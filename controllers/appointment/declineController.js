@@ -14,6 +14,7 @@ exports.rejectAppointment = asyncHandler(async (req, res) => {
   const result = await declineAppointment({
     appointmentId,
     reason: req.body.reason,
+    expected: req.body.expected,
     actorId,
     actor: req.user,
   });
@@ -36,7 +37,7 @@ exports.rejectAppointment = asyncHandler(async (req, res) => {
     description: "Medical staff rejected an appointment request",
     resource: "Appointment",
     resourceId: String(result.appointment._id),
-    metadata: { reason: result.appointment.declineReason || "" },
+    metadata: { serviceType: result.appointment.consultationType },
   });
 
   return res.json({

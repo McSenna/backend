@@ -8,8 +8,8 @@ const { createWalkIn } = require("../../services/walkIn/create");
 const { searchWalkInResidents } = require("../../services/walkIn/search");
 
 exports.addWalkIn = asyncHandler(async (req, res) => {
-  const { residentId, consultationType, level } = req.body ?? {};
-  const appointment = await createWalkIn({ user: req.user, residentId, consultationType, level: level ?? null });
+  const { residentId, consultationType, description, level } = req.body ?? {};
+  const appointment = await createWalkIn({ user: req.user, residentId, consultationType, description, level: level ?? null });
 
   void createSystemLog({
     req,

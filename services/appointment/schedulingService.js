@@ -109,6 +109,7 @@ const reassignSlot = async ({ appointmentId, payload, staffId, actor }) => {
     slotStart,
     staffId,
     isReassign: true,
+    expected: payload.expected,
   });
 };
 

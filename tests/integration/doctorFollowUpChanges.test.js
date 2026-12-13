@@ -91,7 +91,9 @@ const run = async ({ request }, check) => {
   console.log("\nOne visit of a service per day");
   const same = await newResident();
   await followUpOn(d6, same);
-  const sameId = await submit(same, "follow-up-changes-two");
+  check("a resident with an open follow-up cannot send another request", !(await submit(same, "follow-up-changes-two")));
+  // An older account can still hold both, so placement has to cope with it.
+  const sameId = (await Appointment.create({ resident: same.user._id, consultationType: "general_checkup", status: "pending", ageTier: 6, prioritySortKey: 6 }))._id;
   await mission(d6, "general_checkup", "08:00", "12:00");
   const request2 = await Appointment.findById(sameId).lean();
   check("a queued request is not placed on the follow-up's day", !request2.slotStart || h.keyOf(request2.slotStart) !== d6, JSON.stringify([request2.status, request2.slotStart]));

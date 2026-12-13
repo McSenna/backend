@@ -19,12 +19,13 @@ const residentBookingLockKey = (residentId) => `resident-booking:${String(reside
  * first: inside the caller's transaction, a second booking for the same
  * resident then conflicts here and retries against what the first committed.
  */
-const lockAndFindOpenAppointment = async (residentId, session) => {
+const lockAndFindOpenAppointment = async (residentId, session, { excludeId = null } = {}) => {
   await lockBookingDay(residentBookingLockKey(residentId), session);
   return Appointment.findOne({
     resident: residentId,
     consultationType: { $ne: CHILD_SERVICE },
     status: { $in: OPEN_STATUSES },
+    ...(excludeId ? { _id: { $ne: excludeId } } : {}),
   })
     .sort({ slotStart: 1, createdAt: 1 })
     .select("consultationType status slotStart")

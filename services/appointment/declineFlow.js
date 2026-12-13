@@ -37,7 +37,7 @@ const notifyDecline = ({ appointment, actorId, appointmentTypeLabel, timeLabel, 
         type: "appointment_declined",
         title: "Appointment declined",
         body: truncateNotificationBody(
-          `Your ${appointmentTypeLabel} appointment request was declined.${appointment.declineReason ? ` Reason: ${appointment.declineReason}` : ""}`
+          `Your ${appointmentTypeLabel} appointment${previousSlotStart ? "" : " request"} was declined.${appointment.declineReason ? ` Reason: ${appointment.declineReason}` : ""}`
         ),
         time: timeLabel,
         tone: "info",

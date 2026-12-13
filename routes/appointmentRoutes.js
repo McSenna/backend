@@ -8,6 +8,7 @@ const appointmentController = require("../controllers/appointmentController");
 const medicalRecordController = require("../controllers/medicalRecordController");
 const intakeController = require("../controllers/provider/intakeController");
 const walkInController = require("../controllers/appointment/walkInController");
+const schedulingController = require("../controllers/appointment/schedulingController");
 const { redactIntakeForDoctors } = require("../middleware/intakeRedaction");
 
 const router = express.Router();
@@ -17,11 +18,16 @@ const RESIDENT = ["resident"];
 const STAFF_READ = ["doctor", "admin", "midwife", "bhw"];
 const CLINICAL_WRITE = ["doctor", "midwife", "bhw"];
 
+// A clinical line moves the visits it runs; a resident or admin keeps the older handlers.
+const byActor = (clinical, others) => (req, res, next) =>
+  (CLINICAL_WRITE.includes(req.user.role) ? clinical : others)(req, res, next);
+
 const STAFF_ADMIN = ["doctor", "admin", "midwife"];
 
 const MISSION_MANAGE = ["doctor", "admin"];
 
 const RESIDENT_OR_STAFF = ["resident", "doctor", "admin", "midwife"];
+const RESCHEDULE_ROLES = [...RESIDENT_OR_STAFF, "bhw"];
 
 router.get("/consultation-categories", auth, missionController.getConsultationCategories);
 router.get("/appointment-providers", auth, appointmentController.listServiceProviders);
@@ -31,8 +37,8 @@ router.get("/appointments/booking-options", auth, roleCheck(RESIDENT), appointme
 router.get("/appointments/booking-window", auth, roleCheck(["resident", ...STAFF_READ]), appointmentController.getBookingWindow);
 router.get("/appointments/me", auth, roleCheck(RESIDENT), appointmentController.getMyAppointments);
 
-router.get("/appointments/:id/reschedule-options", auth, redactIntakeForDoctors, roleCheck(RESIDENT_OR_STAFF), appointmentController.getRescheduleOptions);
-router.patch("/appointments/:id/reschedule", auth, redactIntakeForDoctors, roleCheck(RESIDENT_OR_STAFF), appointmentController.rescheduleAppointment);
+router.get("/appointments/:id/reschedule-options", auth, redactIntakeForDoctors, roleCheck(RESCHEDULE_ROLES), byActor(schedulingController.visitRescheduleOptions, appointmentController.getRescheduleOptions));
+router.patch("/appointments/:id/reschedule", auth, redactIntakeForDoctors, roleCheck(RESCHEDULE_ROLES), byActor(schedulingController.rescheduleVisit, appointmentController.rescheduleAppointment));
 // Only the resident checks in, on the visit day; staff call in checked-in patients only.
 router.patch("/appointments/:id/check-in", auth, roleCheck(RESIDENT), appointmentController.checkInAppointment);
 router.patch("/appointments/:id/cancel", auth, redactIntakeForDoctors, roleCheck(RESIDENT_OR_STAFF), appointmentController.cancelAppointment);
@@ -64,7 +70,7 @@ router.get("/medical-records/:id", auth, medicalRecordController.getMedicalRecor
 
 router.patch("/appointments/:id/assign", auth, redactIntakeForDoctors, roleCheck(STAFF_ADMIN), appointmentController.assignAppointment);
 router.patch("/appointments/:id/reassign", auth, redactIntakeForDoctors, roleCheck(STAFF_ADMIN), appointmentController.reassignAppointment);
-router.patch("/appointments/:id/reject", auth, redactIntakeForDoctors, roleCheck(STAFF_ADMIN), appointmentController.rejectAppointment);
+router.patch("/appointments/:id/reject", auth, redactIntakeForDoctors, roleCheck(STAFF_READ), appointmentController.rejectAppointment);
 
 router.post("/mission-schedule", auth, roleCheck(MISSION_MANAGE), missionController.createMissionSchedule);
 router.get("/mission-schedule", auth, roleCheck(RESIDENT_OR_STAFF), missionController.listMissionSchedules);

@@ -18,7 +18,7 @@ const run = async ({ request }, check) => {
   await User.updateOne({ _id: residents[11].user._id }, { $set: { status: "pending" } });
 
   const add = (who, consultationType = "general_checkup", extra = {}, staff = doctor) =>
-    request("/appointments/walk-in", { method: "POST", token: staff.token, body: { residentId: String(who.user._id), consultationType, ...extra } });
+    request("/appointments/walk-in", { method: "POST", token: staff.token, body: { residentId: String(who.user._id), consultationType, description: "Test walk-in reason", ...extra } });
   const rowsOf = (who) => Appointment.find({ resident: who.user._id }).lean();
 
   console.log("\nAdding one");

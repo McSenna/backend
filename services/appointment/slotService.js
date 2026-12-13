@@ -17,8 +17,7 @@ const { assertServiceDay } = require("./serviceDayRules");
 const { assertMissionService } = require("./missionServiceRules");
 const { withMissionSlotLock } = require("./slotLock");
 const { assertNotHoliday } = require("../holiday/holidayStore");
-
-const STALE_MESSAGE = "This appointment has already been updated. Please refresh and try again.";
+const { assertUnchanged, STALE_MESSAGE } = require("./expectedState");
 
 /**
  * Everything holding time on a mission: its own visits, and the follow-ups of its
@@ -119,6 +118,7 @@ const validateAndAssignSlot = async ({
   slotStart,
   staffId,
   isReassign,
+  expected,
 }) => {
   const resolvedDuration = resolveMissionDuration(mission, categoryKey, durationMinutes);
   const { slotStartDate, slotEndDate } = resolveSlotInterval(slotStart, resolvedDuration);
@@ -129,11 +129,18 @@ const validateAndAssignSlot = async ({
     if (!current || current.status !== appointment.status) {
       throw conflict(STALE_MESSAGE, ERROR_CODES.INVALID_STATUS_TRANSITION);
     }
+    assertUnchanged(current, expected);
     await assertNotHoliday(mission.date, session);
 
     await assertSlotIsAvailable({ appointment: current, mission, slotStartDate, slotEndDate, session });
 
     const hadSlot = Boolean(current.slotStart && current.missionSchedule);
+    if (isReassign) {
+      current.schedulingHistory.push({
+        fromStart: current.slotStart, fromEnd: current.slotEnd, toStart: slotStartDate, toEnd: slotEndDate,
+        reason: "Rescheduled by staff", actor: staffId, at: new Date(),
+      });
+    }
 
     current.missionSchedule = mission._id;
     current.assignedCategoryKey = categoryKey;

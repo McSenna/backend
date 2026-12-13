@@ -62,4 +62,24 @@ const reassignPlan = ({ missionScheduleId, categoryKey, outsideBookingWindow }) 
   },
 });
 
-module.exports = { assignPlan, reassignPlan };
+const staffMovePlan = ({ previousSlotStart, slotStart }) => ({
+  route: "appointments.reschedule",
+  notification: {
+    type: "appointment_rescheduled",
+    title: "Appointment rescheduled",
+    tone: "warning",
+    residentBody: ({ appointmentTypeLabel, details }) =>
+      `Your ${appointmentTypeLabel} appointment has been rescheduled. Date: ${details.date}. Time: ${details.time}.`,
+    actorBody: ({ appointmentTypeLabel, residentName }) =>
+      `${patientPossessive(residentName)} ${appointmentTypeLabel} appointment is rescheduled.`,
+  },
+  sendEmail: sendAppointmentRescheduledEmail,
+  emailFailureMessage: "Reschedule email delivery failed",
+  log: {
+    action: "APPOINTMENT_RESCHEDULED",
+    description: "Medical staff rescheduled an appointment",
+    metadata: { previousSlotStart, slotStart },
+  },
+});
+
+module.exports = { assignPlan, reassignPlan, staffMovePlan };

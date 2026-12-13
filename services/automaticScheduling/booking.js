@@ -5,6 +5,7 @@ const {priorityOf}=require('../../utils/priorityQueue');
 const {withBookingDayLock}=require('../appointment/dayLock');
 const {findEarlierBooking}=require('../appointment/bookingReplay');
 const {identityFor}=require('./identity');
+const {assertNoOpenAppointment}=require('../appointment/openAppointment');
 const {placeWeekly}=require('./placement');
 const {placeChildVisit}=require('./childPlacement');
 const {escapeRegex}=require('../../utils/escapeRegex');
@@ -31,6 +32,8 @@ const commitAutomaticRequest=async({request,resident,requestKey,now,pendingOnly=
    const assigned=await Appointment.findOne({resident:resident._id,immunizationBabyId:requestedImmunizationBabyId,status:{$in:['confirmed','rescheduled','processing']}}).session(session);
    if(assigned)return {appointment:assigned,replayed:true};
   }
+  // One unfinished appointment per resident; a child's vaccine visit is not the parent's.
+  if(request.categoryKey!=='immunization')await assertNoOpenAppointment({residentId:resident._id,session,now});
   if(await Appointment.exists({resident:resident._id,consultationType:request.categoryKey,...sameChild(child,requestedImmunizationBabyId),status:{$in:OPEN}}).session(session)){
    throw conflict(child||requestedImmunizationBabyId
     ?'This child already has an active appointment. Open it from your appointments to change it.'
