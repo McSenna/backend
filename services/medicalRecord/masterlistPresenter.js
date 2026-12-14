@@ -9,6 +9,7 @@ const { isAppointmentSource, MEDICAL_RECORD_SOURCES } = require("../../config/me
 const { calendarDate } = require("../masterList/normalize");
 const { linkageOfRecord } = require("./linkageStatus");
 const { normalizeRole } = require("./serviceOwnership");
+const { doctorNumbersOf } = require("../../config/doctorNumbers");
 
 const idOf = (value) => (value ? String(value._id ?? value) : null);
 
@@ -97,6 +98,12 @@ const toRevision = (revision) => ({
   changes: (revision.changes ?? []).map((change) => ({ field: change.field, previous: change.previous ?? null })),
 });
 
+const providerNumbersOf = (record) => {
+  const provider = record.provider && typeof record.provider === "object" ? record.provider : null;
+  const role = record.providerRole ?? provider?.role ?? null;
+  return role === "doctor" && provider ? doctorNumbersOf(provider) : null;
+};
+
 const toMasterlistDetail = (record, context, user) => {
   const { requestKey, revisions, createdBy, updatedBy, ...rest } = record;
   return {
@@ -113,6 +120,8 @@ const toMasterlistDetail = (record, context, user) => {
       duplicateAcknowledged: Boolean(record.duplicateAcknowledged),
     },
     revisions: (revisions ?? []).map(toRevision).reverse(),
+    // The signing doctor's License, PTR and S2 for the printed summary; null for any other provider.
+    providerNumbers: providerNumbersOf(record),
     editable: canEdit(record, user),
   };
 };

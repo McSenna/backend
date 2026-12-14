@@ -12,16 +12,19 @@ const { ownsRecord } = require("../medicalRecord/residentRecordQuery");
 const { assertMayReadOrders, orderCapabilities } = require("./orderAccess");
 const { forResident, forStaffViewer } = require("./orderView");
 const { loadOrderRecord } = require("./orderRecord");
+const { SIGNER_FIELDS } = require("../../config/doctorNumbers");
 
 const PERSON = "fullname role";
+// The signer of a printed order also brings their License, PTR and S2 numbers (staff view only;
+// the resident view keeps the name alone).
 
 const PRESCRIPTION_POPULATE = [
-  { path: "prescriber", select: PERSON },
+  { path: "prescriber", select: SIGNER_FIELDS },
   { path: "endedBy", select: PERSON },
 ];
 
 const LAB_POPULATE = [
-  { path: "requestedBy", select: PERSON },
+  { path: "requestedBy", select: SIGNER_FIELDS },
   { path: "reviewedBy", select: PERSON },
   { path: "cancelledBy", select: PERSON },
   { path: "result.recordedBy", select: PERSON },

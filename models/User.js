@@ -4,6 +4,7 @@ const mongoose = require("mongoose");
 const { identityFields } = require("./user/identityFields");
 const { contactFields } = require("./user/contactFields");
 const { accountFields } = require("./user/accountFields");
+const { doctorNumberFields } = require("./user/doctorNumberFields");
 const { attachPasswordHashing } = require("./user/passwordHashing");
 const { VALID_STATUSES, BLOCKED_STATUSES, resolveUserStatus } = require("./user/userStatus");
 
@@ -12,6 +13,7 @@ const UserSchema = new mongoose.Schema(
     ...identityFields,
     ...contactFields,
     ...accountFields,
+    ...doctorNumberFields,
   },
   {
     timestamps: true,

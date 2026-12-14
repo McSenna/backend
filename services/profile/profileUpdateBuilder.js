@@ -4,6 +4,7 @@ const { badRequest } = require("../../utils/AppError");
 const { ERROR_CODES } = require("../../utils/errorCodes");
 const { normalizeProfilePhoto } = require("../../utils/profilePhoto");
 const { CIVIL_STATUS_OPTIONS, CIVIL_STATUS_MESSAGE } = require("../../config/residency");
+const { DOCTOR_NUMBER_FIELDS, DOCTOR_NUMBER_MAX, DOCTOR_NUMBER_PATTERN } = require("../../config/doctorNumbers");
 const {
   buildAddressLine,
   buildFullName,
@@ -27,6 +28,7 @@ const EDITABLE_FIELDS = [
   "civilStatus",
   "purok",
   "street",
+  ...Object.keys(DOCTOR_NUMBER_FIELDS),
 ];
 
 const ADDRESS_PART_MAX = 100;
@@ -102,6 +104,24 @@ const namePartsFromFullName = (fullname, suffix = "") => {
   };
 };
 
+const DOCTOR_ONLY_MESSAGE = "Only doctors have License, PTR and S2 numbers.";
+
+/** License, PTR and S2: a doctor's own, each optional (blank clears it). */
+const readDoctorNumbers = (body, current, update) => {
+  const sent = Object.keys(DOCTOR_NUMBER_FIELDS).filter((field) => field in body);
+  if (!sent.length) return;
+  if (current.role !== "doctor") throw invalid(DOCTOR_ONLY_MESSAGE, sent[0]);
+  sent.forEach((field) => {
+    const label = DOCTOR_NUMBER_FIELDS[field];
+    const value = String(body[field] ?? "").trim().replace(/\s+/g, " ");
+    if (value.length > DOCTOR_NUMBER_MAX) throw invalid(`${label} must not exceed ${DOCTOR_NUMBER_MAX} characters.`, field);
+    if (!DOCTOR_NUMBER_PATTERN.test(value)) {
+      throw invalid(`${label} can use letters, numbers, spaces, dashes, slashes and periods only.`, field);
+    }
+    update[field] = value;
+  });
+};
+
 const buildProfileUpdate = (body, current) => {
   assertGenderUnchanged(body, current);
   const update = {};
@@ -157,6 +177,8 @@ const buildProfileUpdate = (body, current) => {
     update.profilePhoto = normalized.profilePhoto;
   }
 
+  readDoctorNumbers(body, current, update);
+
   const fullname = resolveFullName(body, update, current);
   if (fullname !== null) {
     if (!isValidFullName(fullname)) {
@@ -168,4 +190,4 @@ const buildProfileUpdate = (body, current) => {
   return update;
 };
 
-module.exports = { EDITABLE_FIELDS, GENDER_LOCKED_MESSAGE, assertGenderUnchanged, buildProfileUpdate, namePartsFromFullName };
+module.exports = { DOCTOR_ONLY_MESSAGE, EDITABLE_FIELDS, GENDER_LOCKED_MESSAGE, assertGenderUnchanged, buildProfileUpdate, namePartsFromFullName };

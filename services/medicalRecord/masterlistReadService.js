@@ -12,6 +12,7 @@ const { ownedServiceKeys, readableServiceKeys } = require("./serviceOwnership");
 const { toMasterlistRow, toMasterlistDetail } = require("./masterlistPresenter");
 const { currentItemNames, withCurrentNames } = require("./dispensedNames");
 const { patientContactOf } = require("./patientContact");
+const { SIGNER_FIELDS } = require("../../config/doctorNumbers");
 
 const ROW_FIELDS = "source serviceType completedAt providerName providerRole provider resident masterResidentId createdBy createdAt updatedAt recordStatus workflowStatus immunizationProgress immunizationBabyId";
 const RESIDENT_FIELDS = "fullname dateOfBirth gender";
@@ -105,7 +106,8 @@ const loadScopedRecord = async (user, id, allowedKeys = readableServiceKeys) => 
   const record = await MedicalRecord.findById(recordId)
     .populate("immunizationBabyId", "name dateOfBirth")
     .populate("resident", ROW_RESIDENT_FIELDS)
-    .populate("provider", PERSON_FIELDS)
+    // The provider signs the printed summary, so their License, PTR and S2 numbers come along.
+    .populate("provider", SIGNER_FIELDS)
     .populate("createdBy", PERSON_FIELDS)
     .populate("updatedBy", PERSON_FIELDS)
     .populate("revisions.editedBy", PERSON_FIELDS)
